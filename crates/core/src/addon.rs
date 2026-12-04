@@ -40,6 +40,7 @@ impl AddonInfo {
     }
 
     /// Lee el `addoninfo.txt` de la raíz del VPK; si falta o no se puede leer, devuelve vacío.
+    /// (ver también [`thumbnail`])
     pub fn from_archive(archive: &VpkArchive) -> Self {
         archive
             .find("addoninfo.txt")
@@ -47,4 +48,14 @@ impl AddonInfo {
             .map(|b| Self::parse(&b))
             .unwrap_or_default()
     }
+}
+
+/// Bytes de `addonimage.jpg` (la miniatura del addon), si la trae y se puede leer.
+pub fn thumbnail(archive: &VpkArchive) -> Option<Vec<u8>> {
+    let e = archive.find("addonimage.jpg")?;
+    // Una miniatura de más de 4 MB no es una miniatura.
+    if e.size() > 4 * 1024 * 1024 {
+        return None;
+    }
+    archive.reader().read(e).ok()
 }

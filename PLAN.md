@@ -279,12 +279,28 @@ Licencia: GPL-3.0 (`LICENSE`); dependencias revisadas: MIT/Apache/MPL-2.0, todas
 > Diseño v2: una sola pantalla (lista + conflictos + Aplicar) con perfiles y botón "Exportar a carpeta",
 > en lugar de las 4 pestañas descritas abajo.
 
-- [ ] Ventana egui con las 4 pestañas + Configuración.
-- [ ] Pestaña 1: elegir carpeta 1 (o autodetectar `addons`), lista con checkbox, miniatura, título; arrastrar y soltar `.vpk`.
-- [ ] Pestaña 2: lista de prioridad (subir/bajar), tabla de conflictos, diálogo de decisión.
-- [ ] Pestaña 3: progreso + cancelar.
-- [ ] Pestaña 4: estado del juego, Aplicar, Re-aplicar, Restaurar vanilla.
-- [ ] El trabajo pesado corre en un hilo aparte (la ventana nunca se congela).
+- [x] Crate `crates/gui` (egui/eframe 0.38) → `l4d2mm-gui.exe`. Una sola pantalla + ventana de Configuración
+      (carpeta del juego: detectar/elegir, carpeta de mods, tamaño de chunk).
+- [x] Perfiles: selector arriba, Nuevo (vacío o copia), Borrar. "Principal" = `profile.json` (el mismo de la CLI);
+      los demás en `%APPDATA%\l4d2mm\profiles\<nombre>.json`. Se guarda solo al cambiar algo.
+- [x] Lista de addons: checkbox, miniatura (`addonimage.jpg` del vpk o el `.jpg` de al lado, como en workshop;
+      detecta PNG/GIF disfrazados de .jpg), título/autor/tamaño, ▲▼, arrastrar por las rayitas ☰ para ordenar
+      (arrastre propio, probado con ratón simulado vía `egui_kittest`), quitar, buscar.
+      Agregar: botones .vpk/carpeta, arrastrar archivos a la ventana, "Del juego (N nuevos)" (addons/ y workshop/).
+      Addons que no abren → en rojo con el error; bloquean Aplicar.
+- [x] Panel de conflictos al instante: grupos ganador/perdedores, "Que gane X en estos N", selector por archivo,
+      ↺ quitar decisión, avisos (combinables, modelo partido, decisiones que ya no aplican).
+- [x] Barra inferior: Aplicar al juego, Restaurar vanilla (con opción de borrar pak01), Exportar a carpeta;
+      estado (juego abierto, línea en gameinfo, pak01), Re-aplicar si Steam quitó la línea, aviso de doble carga.
+- [x] Trabajo pesado en hilos (análisis, estado del juego cada 4 s, agregar, aplicar, exportar) con barra
+      de progreso y **Cancelar** (core: `VpkBuilder::cancel_flag`, `apply::apply_with`, `apply::export`).
+- [x] Tests: 41 (nuevos: cancelar no deja nada a medias, exportar, nombres de perfil, arrastrar para ordenar).
+
+**Hecho 2026-12-04:** la ventana abre con tu perfil real, muestra los 3 addons con miniatura, detecta el juego y
+el estado; con addons de prueba en conflicto muestra grupos y avisos. Para pruebas: `L4D2MM_CONFIG_DIR=<carpeta>`
+usa otra carpeta de perfiles y `L4D2MM_SCREENSHOT=<archivo.png>` guarda una captura de la ventana y la cierra.
+- [ ] **(Tú)** Probar con el ratón: elegir ganador de un conflicto, Aplicar, Restaurar,
+      Exportar; y luego el juego en local/Versus.
 
 **Listo cuando:** el flujo completo se hace sin consola.
 

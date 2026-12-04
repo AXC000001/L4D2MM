@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::{VPK_SIGNATURE, VpkArchive, VpkError, VpkReader, safe_relative_path};
 
@@ -52,6 +53,7 @@ pub struct VpkBuilder<'a> {
     archives: Vec<&'a VpkArchive>,
     files: BTreeMap<String, Item>,
     chunk_size: u64,
+    cancel: Option<&'a AtomicBool>,
 }
 
 impl Default for VpkBuilder<'_> {
@@ -66,12 +68,20 @@ impl<'a> VpkBuilder<'a> {
             archives: Vec::new(),
             files: BTreeMap::new(),
             chunk_size: DEFAULT_CHUNK_SIZE,
+            cancel: None,
         }
     }
 
     /// Cambia el tamaño de chunk (mínimo 1 byte; un archivo nunca se parte).
     pub fn chunk_size(mut self, bytes: u64) -> Self {
         self.chunk_size = bytes.clamp(1, u64::from(u32::MAX));
+        self
+    }
+
+    /// Si `flag` se pone en `true` durante [`write`](Self::write), se detiene con
+    /// [`VpkError::Cancelled`] sin dejar nada a medias.
+    pub fn cancel_flag(mut self, flag: &'a AtomicBool) -> Self {
+        self.cancel = Some(flag);
         self
     }
 
@@ -213,6 +223,9 @@ impl<'a> VpkBuilder<'a> {
             for (dir, names) in dirs {
                 push_cstr(&mut tree, dir);
                 for (file_name, full_path, item) in names {
+                    if self.cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+                        return Err(VpkError::Cancelled);
+                    }
                     on_progress(report.files, total, full_path);
                     if item.size > u64::from(u32::MAX) {
                         return Err(VpkError::TooLarge(full_path.to_string()));

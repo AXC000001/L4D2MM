@@ -13,6 +13,18 @@ use crate::vpk::{VpkArchive, normalize_path};
 
 pub const DEFAULT_MODS_FOLDER: &str = "custom_mods";
 const PROFILE_VERSION: u32 = 1;
+/// Nombre del perfil por defecto (`profile.json`).
+pub const MAIN_PROFILE: &str = "Principal";
+
+/// Nombre de perfil aceptable como nombre de archivo en Windows y Linux.
+pub fn is_valid_profile_name(name: &str) -> bool {
+    let n = name.trim();
+    !n.is_empty()
+        && n == name
+        && n.len() <= 60
+        && !n.ends_with('.')
+        && n.chars().all(|c| c.is_alphanumeric() || " _-().".contains(c))
+}
 
 /// Un addon dentro del perfil.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,11 +107,46 @@ pub enum AddOutcome {
 
 impl Profile {
     /// `%APPDATA%\l4d2mm\profile.json` en Windows, `~/.config/l4d2mm/profile.json` en Linux.
+    /// La variable de entorno `L4D2MM_CONFIG_DIR` cambia la carpeta (para pruebas o modo portátil).
     pub fn default_path() -> PathBuf {
+        if let Some(dir) = std::env::var_os("L4D2MM_CONFIG_DIR").filter(|d| !d.is_empty()) {
+            return PathBuf::from(dir).join("profile.json");
+        }
         dirs::config_dir()
             .unwrap_or_else(|| PathBuf::from("."))
             .join("l4d2mm")
             .join("profile.json")
+    }
+
+    /// Carpeta de los perfiles extra: `<config>/l4d2mm/profiles/`.
+    pub fn profiles_dir() -> PathBuf {
+        Self::default_path().with_file_name("profiles")
+    }
+
+    /// Ruta del perfil `name`. El perfil principal es [`MAIN_PROFILE`] (el mismo que usa la CLI).
+    pub fn path_for(name: &str) -> PathBuf {
+        if name == MAIN_PROFILE {
+            Self::default_path()
+        } else {
+            Self::profiles_dir().join(format!("{name}.json"))
+        }
+    }
+
+    /// Nombres de los perfiles guardados; el principal siempre va primero.
+    pub fn list() -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(Self::profiles_dir())
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| {
+                let p = e.path();
+                (p.extension()? == "json").then(|| p.file_stem()?.to_str().map(str::to_string))?
+            })
+            .filter(|n| is_valid_profile_name(n) && n != MAIN_PROFILE)
+            .collect();
+        names.sort_by_key(|n| n.to_lowercase());
+        names.insert(0, MAIN_PROFILE.to_string());
+        names
     }
 
     /// Carga el perfil; si el archivo no existe devuelve uno vacío.

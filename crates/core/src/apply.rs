@@ -1,7 +1,9 @@
 //! Aplicar el perfil al juego (generar pak01 + gameinfo.txt) y restaurar.
 
-use std::fs;
-use std::path::PathBuf;
+use std::fs::{self, File};
+use std::io::{BufWriter, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::error::{Error, Result};
 use crate::gameinfo::{self, GameInfoChange};
@@ -9,7 +11,7 @@ use crate::kv;
 use crate::merge::{self, MergePlan, Source};
 use crate::profile::Profile;
 use crate::steam::{GameInstall, is_game_running};
-use crate::vpk::{VpkArchive, WriteReport, remove_set};
+use crate::vpk::{VpkArchive, VpkError, WriteReport, remove_set, safe_relative_path};
 
 /// Nombre del set de VPK que generamos.
 pub const PAK_NAME: &str = "pak01";
@@ -74,6 +76,17 @@ pub struct ApplyReport {
 /// Genera el pak01 con los addons activos, lo pone en la carpeta del juego y registra
 /// la carpeta en `gameinfo.txt`.
 pub fn apply(game: &GameInstall, profile: &Profile) -> Result<ApplyReport> {
+    apply_with(game, profile, |_, _, _| {}, None)
+}
+
+/// Como [`apply`], informando el progreso (`hechos, total, ruta`) y con opción de cancelar.
+/// Si se cancela o falla, el juego queda como estaba.
+pub fn apply_with(
+    game: &GameInstall,
+    profile: &Profile,
+    on_progress: impl FnMut(usize, usize, &str),
+    cancel: Option<&AtomicBool>,
+) -> Result<ApplyReport> {
     check_folder_name(&profile.mods_folder)?;
     if is_game_running() {
         return Err(Error::GameRunning);
@@ -84,14 +97,69 @@ pub fn apply(game: &GameInstall, profile: &Profile) -> Result<ApplyReport> {
     }
     let plan = loaded.plan(profile)?;
     let sources = loaded.sources();
-    let builder = plan.builder(&sources, profile.chunk_size())?;
+    let mut builder = plan.builder(&sources, profile.chunk_size())?;
+    if let Some(c) = cancel {
+        builder = builder.cancel_flag(c);
+    }
 
     let mods_dir = game.mods_dir(&profile.mods_folder);
-    let write = builder.write(&mods_dir, PAK_NAME, |_, _, _| {})?;
+    let write = builder.write(&mods_dir, PAK_NAME, on_progress)?;
     let gameinfo = gameinfo::ensure(&game.gameinfo_path(), &profile.mods_folder)?;
     let double_loaded = enabled_in_game(game, profile);
 
     Ok(ApplyReport { plan, write, gameinfo, mods_dir, double_loaded })
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct ExportReport {
+    pub files: usize,
+    pub bytes: u64,
+    /// Archivos cuyo CRC32 no coincidía con el índice del addon (se copiaron igual).
+    pub crc_mismatches: Vec<String>,
+}
+
+/// "Exportar a carpeta": escribe en `dest` los archivos sueltos que irían dentro del pak01
+/// (útil para revisar o depurar). `dest` debe no existir o estar vacía.
+pub fn export(
+    profile: &Profile,
+    dest: &Path,
+    mut on_progress: impl FnMut(usize, usize, &str),
+    cancel: Option<&AtomicBool>,
+) -> Result<ExportReport> {
+    if fs::read_dir(dest).is_ok_and(|mut d| d.next().is_some()) {
+        return Err(Error::Other(format!(
+            "la carpeta {} no está vacía; elige una carpeta vacía o nueva",
+            dest.display()
+        )));
+    }
+    let loaded = LoadedAddons::load(profile)?;
+    let plan = loaded.plan(profile)?;
+    let mut readers: Vec<_> = loaded.archives.iter().map(VpkArchive::reader).collect();
+    let total = plan.files.len();
+    let mut report = ExportReport::default();
+
+    for (i, (path, c)) in plan.files.iter().enumerate() {
+        if cancel.is_some_and(|f| f.load(Ordering::Relaxed)) {
+            return Err(VpkError::Cancelled.into());
+        }
+        on_progress(i, total, path);
+        let entry = &loaded.archives[c.addon].entries()[c.entry];
+        let target = dest.join(safe_relative_path(path)?);
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent).map_err(|e| Error::io(parent, e))?;
+        }
+        let file = File::create(&target).map_err(|e| Error::io(&target, e))?;
+        let mut out = BufWriter::new(file);
+        let crc = readers[c.addon].copy_to(entry, &mut out)?;
+        out.flush().map_err(|e| Error::io(&target, e))?;
+        if crc != entry.crc32 {
+            report.crc_mismatches.push(path.clone());
+        }
+        report.files += 1;
+        report.bytes += entry.size();
+    }
+    on_progress(total, total, "");
+    Ok(report)
 }
 
 #[derive(Debug, Default)]

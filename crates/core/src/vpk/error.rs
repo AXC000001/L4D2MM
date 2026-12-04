@@ -34,6 +34,9 @@ pub enum VpkError {
 
     #[error("demasiado grande para un VPK: {0}")]
     TooLarge(String),
+
+    #[error("cancelado por el usuario")]
+    Cancelled,
 }
 
 impl VpkError {

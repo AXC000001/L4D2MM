@@ -221,3 +221,59 @@ fn errores_claros() {
 
     assert!(GameInstall::from_root(tmp.path()).is_err());
 }
+
+#[test]
+fn cancelar_no_toca_el_juego() {
+    use std::sync::atomic::AtomicBool;
+    let tmp = tempfile::tempdir().unwrap();
+    let game = fake_game(tmp.path());
+    two_aks(tmp.path());
+    let mut p = Profile::default();
+    p.add(&tmp.path().join("a_dir.vpk")).unwrap();
+
+    let cancel = AtomicBool::new(true);
+    let err = apply::apply_with(&game, &p, |_, _, _| {}, Some(&cancel)).unwrap_err();
+    assert!(err.to_string().contains("cancelado"), "{err}");
+    let mods = game.mods_dir("custom_mods");
+    assert_eq!(fs::read_dir(&mods).map(|d| d.count()).unwrap_or(0), 0, "no deben quedar .tmp");
+    assert_eq!(fs::read_to_string(game.gameinfo_path()).unwrap(), GAMEINFO);
+
+    // Sin cancelar, el progreso llega hasta el final.
+    let mut last = (0, 0);
+    apply::apply_with(&game, &p, |d, t, _| last = (d, t), None).unwrap();
+    assert!(last.1 > 0 && last.0 == last.1);
+}
+
+#[test]
+fn exportar_a_carpeta() {
+    let tmp = tempfile::tempdir().unwrap();
+    two_aks(tmp.path());
+    let mut p = Profile::default();
+    p.add(&tmp.path().join("a_dir.vpk")).unwrap();
+    p.add(&tmp.path().join("b_dir.vpk")).unwrap();
+
+    let dest = tmp.path().join("export");
+    let r = apply::export(&p, &dest, |_, _, _| {}, None).unwrap();
+    assert_eq!(r.files, 7); // 6 de A (gana los conflictos) + sound/b.wav; sin addoninfo
+    assert_eq!(fs::read(dest.join("models/v_models/v_rifle_ak47.mdl")).unwrap(), b"mdl A");
+    assert_eq!(fs::read(dest.join("sound/b.wav")).unwrap(), b"b");
+    assert!(!dest.join("addoninfo.txt").exists());
+
+    // Carpeta con cosas: se niega.
+    assert!(apply::export(&p, &dest, |_, _, _| {}, None).is_err());
+}
+
+#[test]
+fn nombres_de_perfil() {
+    use l4d2mm_core::profile::{MAIN_PROFILE, is_valid_profile_name};
+    assert!(is_valid_profile_name("Versus 2"));
+    assert!(is_valid_profile_name("Campaña_(armas)"));
+    assert!(!is_valid_profile_name(""));
+    assert!(!is_valid_profile_name("a/b"));
+    assert!(!is_valid_profile_name("../x"));
+    assert!(!is_valid_profile_name(" espacio"));
+    assert!(!is_valid_profile_name("punto."));
+    assert_eq!(Profile::path_for(MAIN_PROFILE), Profile::default_path());
+    assert!(Profile::path_for("Versus").ends_with("profiles/Versus.json"));
+    assert_eq!(Profile::list()[0], MAIN_PROFILE);
+}
