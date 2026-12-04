@@ -1,0 +1,223 @@
+//! Tests de Fase 2: plan de fusión, perfil, aplicar y restaurar sobre un "juego" falso.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use l4d2mm_core::apply::{self, LoadedAddons};
+use l4d2mm_core::merge::{self, Source};
+use l4d2mm_core::profile::{AddOutcome, Profile};
+use l4d2mm_core::steam::GameInstall;
+use l4d2mm_core::vpk::{VpkArchive, VpkBuilder};
+
+/// Crea `<dir>/<name>_dir.vpk` con los archivos dados. Devuelve la ruta.
+fn addon(dir: &Path, name: &str, files: &[(&str, &[u8])]) -> PathBuf {
+    let src = dir.join(format!("src_{name}"));
+    for (p, d) in files {
+        let f = src.join(p);
+        fs::create_dir_all(f.parent().unwrap()).unwrap();
+        fs::write(f, d).unwrap();
+    }
+    let mut b = VpkBuilder::new();
+    b.add_dir(&src, |_| true).unwrap();
+    b.write(dir, name, |_, _, _| {}).unwrap();
+    dir.join(format!("{name}_dir.vpk"))
+}
+
+fn two_aks(tmp: &Path) -> (VpkArchive, VpkArchive) {
+    let a = addon(
+        tmp,
+        "a",
+        &[
+            ("addoninfo.txt", b"\"AddonInfo\" { addontitle \"AK Roja\" addonauthor \"Ana\" }"),
+            ("models/v_models/v_rifle_ak47.mdl", b"mdl A"),
+            ("models/v_models/v_rifle_ak47.vvd", b"vvd A"),
+            ("models/v_models/v_rifle_ak47.dx90.vtx", b"vtx A"),
+            ("materials/shared.vtf", b"igual"),
+            ("particles/particles_manifest.txt", b"manifest A"),
+            ("sound/a.wav", b"a"),
+        ],
+    );
+    let b = addon(
+        tmp,
+        "b",
+        &[
+            ("addoninfo.txt", b"\"AddonInfo\" { addontitle \"AK Azul\" }"),
+            ("models/v_models/v_rifle_ak47.mdl", b"mdl B"),
+            ("models/v_models/v_rifle_ak47.vvd", b"vvd B"),
+            ("models/v_models/v_rifle_ak47.dx90.vtx", b"vtx B"),
+            ("materials/shared.vtf", b"igual"),
+            ("particles/particles_manifest.txt", b"manifest B"),
+            ("sound/b.wav", b"b"),
+        ],
+    );
+    (VpkArchive::open(a).unwrap(), VpkArchive::open(b).unwrap())
+}
+
+fn content(plan: &merge::MergePlan, sources: &[Source], path: &str) -> Vec<u8> {
+    let c = plan.files[path];
+    let a = sources[c.addon].archive;
+    a.reader().read(&a.entries()[c.entry]).unwrap()
+}
+
+#[test]
+fn plan_prioridad_duplicados_y_avisos() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (a, b) = two_aks(tmp.path());
+    let sources = [Source { id: "a", archive: &a }, Source { id: "b", archive: &b }];
+    let plan = merge::plan(&sources, &BTreeMap::new()).unwrap();
+
+    // addoninfo.txt nunca entra.
+    assert!(!plan.files.contains_key("addoninfo.txt"));
+    // 4 rutas en conflicto (mdl, vvd, vtx, manifest), 1 idéntica (shared.vtf).
+    assert_eq!(plan.conflicts.len(), 4);
+    assert_eq!(plan.identical, 1);
+    assert_eq!(plan.files.len(), 7);
+    // Gana "a" (primero) en todo.
+    assert!(plan.conflicts.iter().all(|c| c.winner == 0 && !c.by_override));
+    assert_eq!(content(&plan, &sources, "models/v_models/v_rifle_ak47.vvd"), b"vvd A");
+    assert_eq!(plan.mergeable, vec!["particles/particles_manifest.txt".to_string()]);
+    assert!(plan.split_models.is_empty());
+
+    // Al invertir el orden gana "b".
+    let rev = [sources[1], sources[0]];
+    let plan = merge::plan(&rev, &BTreeMap::new()).unwrap();
+    assert_eq!(content(&plan, &rev, "models/v_models/v_rifle_ak47.mdl"), b"mdl B");
+}
+
+#[test]
+fn decision_en_modelo_aplica_a_todo_el_modelo() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (a, b) = two_aks(tmp.path());
+    let sources = [Source { id: "a", archive: &a }, Source { id: "b", archive: &b }];
+    let mut ov = BTreeMap::new();
+    ov.insert("models/v_models/v_rifle_ak47.mdl".to_string(), "b".to_string());
+    ov.insert("sound/no_existe.wav".to_string(), "b".to_string());
+    let plan = merge::plan(&sources, &ov).unwrap();
+
+    for ext in ["mdl", "vvd", "dx90.vtx"] {
+        let p = format!("models/v_models/v_rifle_ak47.{ext}");
+        assert_eq!(content(&plan, &sources, &p), format!("{} B", &ext[ext.len() - 3..]).as_bytes(), "{p}");
+    }
+    assert!(plan.split_models.is_empty(), "el modelo no debe quedar partido");
+    assert_eq!(plan.unused_overrides, vec!["sound/no_existe.wav".to_string()]);
+    // El manifest sigue con la prioridad normal.
+    assert_eq!(content(&plan, &sources, "particles/particles_manifest.txt"), b"manifest A");
+}
+
+#[test]
+fn modelo_partido_se_avisa() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (a, _) = two_aks(tmp.path());
+    // "c" solo trae el .vvd distinto: el modelo queda mdl/vtx de A + vvd de C.
+    let c = VpkArchive::open(addon(tmp.path(), "c", &[("models/v_models/v_rifle_ak47.vvd", b"vvd C")])).unwrap();
+    let sources = [Source { id: "c", archive: &c }, Source { id: "a", archive: &a }];
+    let plan = merge::plan(&sources, &BTreeMap::new()).unwrap();
+    assert_eq!(plan.split_models, vec!["models/v_models/v_rifle_ak47".to_string()]);
+}
+
+#[test]
+fn perfil_agregar_ordenar_guardar() {
+    let tmp = tempfile::tempdir().unwrap();
+    two_aks(tmp.path());
+    let mut p = Profile::default();
+    assert_eq!(p.add(&tmp.path().join("a_dir.vpk")).unwrap(), AddOutcome::Added("a_dir".into()));
+    assert_eq!(p.add(&tmp.path().join("b_dir.vpk")).unwrap(), AddOutcome::Added("b_dir".into()));
+    assert_eq!(p.add(&tmp.path().join("a_dir.vpk")).unwrap(), AddOutcome::AlreadyPresent("a_dir".into()));
+    assert!(p.add(&tmp.path().join("no_existe.vpk")).is_err());
+
+    assert_eq!(p.addons[0].title.as_deref(), Some("AK Roja"));
+    assert_eq!(p.addons[0].author.as_deref(), Some("Ana"));
+    assert_eq!(p.addons[1].display_name(), "AK Azul");
+    assert_eq!(p.find("2"), Some(1));
+    assert_eq!(p.find("A_DIR"), Some(0));
+
+    p.move_to(1, 0);
+    assert_eq!(p.addons[0].id, "b_dir");
+    p.set_override("Models\\V_Models\\v_rifle_ak47.mdl", "a_dir").unwrap();
+    assert!(p.overrides.contains_key("models/v_models/v_rifle_ak47.mdl"));
+
+    let file = tmp.path().join("cfg").join("profile.json");
+    p.save(&file).unwrap();
+    assert_eq!(Profile::load(&file).unwrap(), p);
+
+    p.remove(1); // quitar a_dir borra sus decisiones
+    assert!(p.overrides.is_empty());
+    assert_eq!(Profile::load(&tmp.path().join("nada.json")).unwrap(), Profile::default());
+}
+
+const GAMEINFO: &str = "\"GameInfo\"\n{\n\tgame\t\"Left 4 Dead 2\"\n\tFileSystem\n\t{\n\t\tSearchPaths\n\t\t{\n\t\t\tGame\t\t\t\tupdate\n\t\t\tGame\t\t\t\t|gameinfo_path|.\n\t\t\tGame\t\t\t\thl2\n\t\t}\n\t}\n}\n";
+
+fn fake_game(root: &Path) -> GameInstall {
+    let g = root.join("Left 4 Dead 2");
+    fs::create_dir_all(g.join("left4dead2")).unwrap();
+    fs::write(g.join("left4dead2").join("gameinfo.txt"), GAMEINFO).unwrap();
+    GameInstall::from_root(&g).unwrap()
+}
+
+#[test]
+fn aplicar_y_restaurar() {
+    let tmp = tempfile::tempdir().unwrap();
+    let game = fake_game(tmp.path());
+    assert_eq!(GameInstall::from_root(game.game_dir()).unwrap(), game);
+    two_aks(tmp.path());
+
+    let mut p = Profile::default();
+    p.add(&tmp.path().join("a_dir.vpk")).unwrap();
+    p.add(&tmp.path().join("b_dir.vpk")).unwrap();
+
+    // addonlist.txt con "b" activo en el juego → aviso de doble carga.
+    fs::write(game.addonlist_path(), "\"AddonList\"\n{\n\t\"b_dir.vpk\"\t\"1\"\n\t\"a_dir.vpk\"\t\"0\"\n}\n").unwrap();
+
+    let r = apply::apply(&game, &p).unwrap();
+    assert_eq!(r.write.files, 7);
+    assert!(r.gameinfo.changed);
+    assert_eq!(r.double_loaded, vec!["b_dir".to_string()]);
+    let pak = game.mods_dir("custom_mods").join("pak01_dir.vpk");
+    let a = VpkArchive::open(&pak).unwrap();
+    assert_eq!(a.reader().read(a.find("models/v_models/v_rifle_ak47.mdl").unwrap()).unwrap(), b"mdl A");
+    let gi = fs::read_to_string(game.gameinfo_path()).unwrap();
+    assert!(gi.contains("\t\t\tGame\t\t\t\tcustom_mods\t// l4d2mm\n\t\t\tGame\t\t\t\tupdate"));
+    let bak = game.game_dir().join("gameinfo.txt.l4d2mm.bak");
+    assert_eq!(fs::read_to_string(&bak).unwrap(), GAMEINFO);
+
+    let s = apply::status(&game, &p).unwrap();
+    assert!(s.gameinfo_line && s.pak_present && s.backup_exists);
+
+    // Aplicar otra vez con un addon desactivado: el pak cambia, gameinfo no.
+    p.addons[0].enabled = false;
+    let r = apply::apply(&game, &p).unwrap();
+    assert!(!r.gameinfo.changed);
+    let a = VpkArchive::open(&pak).unwrap();
+    assert_eq!(a.reader().read(a.find("models/v_models/v_rifle_ak47.mdl").unwrap()).unwrap(), b"mdl B");
+    assert!(a.find("sound/a.wav").is_none());
+
+    let r = apply::restore(&game, "custom_mods", true).unwrap();
+    assert!(r.line_removed);
+    assert_eq!(r.deleted.len(), 2);
+    assert_eq!(fs::read_to_string(game.gameinfo_path()).unwrap(), GAMEINFO);
+    assert!(!game.mods_dir("custom_mods").exists());
+}
+
+#[test]
+fn errores_claros() {
+    let tmp = tempfile::tempdir().unwrap();
+    let game = fake_game(tmp.path());
+    let p = Profile::default();
+    assert!(apply::apply(&game, &p).is_err()); // perfil vacío
+
+    let mut p = Profile::default();
+    two_aks(tmp.path());
+    p.add(&tmp.path().join("a_dir.vpk")).unwrap();
+    p.mods_folder = "left4dead2".into();
+    assert!(apply::apply(&game, &p).is_err()); // carpeta del juego: prohibido
+    p.mods_folder = "../fuera".into();
+    assert!(apply::apply(&game, &p).is_err());
+
+    p.mods_folder = "custom_mods".into();
+    fs::remove_file(tmp.path().join("a_dir.vpk")).unwrap();
+    let err = LoadedAddons::load(&p).err().unwrap().to_string();
+    assert!(err.contains("a_dir"), "{err}");
+
+    assert!(GameInstall::from_root(tmp.path()).is_err());
+}
