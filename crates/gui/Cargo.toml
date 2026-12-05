@@ -11,11 +11,12 @@ path = "src/main.rs"
 [dependencies]
 eframe = "0.38.0"
 egui_extras = { version = "0.38.0", features = ["image"] }
-image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "tga"] }
 l4d2mm-core.workspace = true
 rfd = "0.18.0"
 serde.workspace = true
 serde_json.workspace = true
+ureq = "3"
 
 [dev-dependencies]
 egui_kittest = "0.38.0"

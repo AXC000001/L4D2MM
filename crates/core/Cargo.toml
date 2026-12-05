@@ -12,6 +12,7 @@ serde_json.workspace = true
 steamlocate.workspace = true
 dirs.workspace = true
 sysinfo.workspace = true
+miniz_oxide = "0.8"
 
 [dev-dependencies]
 tempfile.workspace = true

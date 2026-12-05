@@ -8,7 +8,9 @@ pub mod gameinfo;
 pub mod kv;
 pub mod merge;
 pub mod profile;
+pub mod share;
 pub mod steam;
 pub mod vpk;
+pub mod vtf;
 
 pub use error::{Error, Result};

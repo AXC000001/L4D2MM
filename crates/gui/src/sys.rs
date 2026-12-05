@@ -37,8 +37,7 @@ pub fn open_url(url: &str) -> std::io::Result<()> {
 
 /// Si el nombre del archivo es un número (ID del Workshop), su página en Steam.
 pub fn workshop_id(path: &Path) -> Option<String> {
-    let stem = path.file_stem()?.to_str()?;
-    (stem.len() >= 6 && stem.bytes().all(|b| b.is_ascii_digit())).then(|| stem.to_string())
+    l4d2mm_core::share::workshop_id(path)
 }
 
 pub fn workshop_url(id: &str) -> String {

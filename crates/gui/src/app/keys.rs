@@ -12,6 +12,8 @@ const SELECT_ALL: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, K
 const APPLY: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::D);
 const RESTORE: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::R);
 const REFRESH: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::F5);
+/// Se atrapa antes que egui (que lo mandaría a 100 %) para volver al tamaño Normal.
+const ZOOM_RESET: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Num0);
 
 /// Texto de ayuda con todos los atajos.
 pub(super) const HELP: &[(&str, &str)] = &[
@@ -32,7 +34,7 @@ pub(super) const HELP: &[(&str, &str)] = &[
     ("Doble clic", "Activar / desactivar un addon"),
     ("Arrastrar fila", "Cambiar la prioridad"),
     ("Ctrl + / Ctrl −", "Agrandar / achicar la interfaz"),
-    ("Ctrl+0", "Tamaño normal de la interfaz"),
+    ("Ctrl+0", "Tamaño Normal de la interfaz (90 %)"),
 ];
 
 pub(super) fn search_id() -> egui::Id {
@@ -55,6 +57,10 @@ impl App {
         }
         if pressed(RESTORE) {
             actions.push(Action::AskRestore);
+            return;
+        }
+        if pressed(ZOOM_RESET) {
+            ctx.set_zoom_factor(DEFAULT_SCALE);
             return;
         }
         if pressed(REFRESH) {

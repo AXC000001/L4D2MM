@@ -30,6 +30,9 @@ impl App {
         let mut file_filter = std::mem::take(&mut self.details_filter);
         let mut files_h = self.files_height;
         let mut save_h = false;
+        // Se saca para poder dibujarla mientras se lee el resto de `self`.
+        let mut preview = self.preview.take().filter(|p| p.addon == r.id);
+        let previewing = preview.as_ref().map(|p| p.path.clone());
         egui::ScrollArea::vertical().id_salt("details").auto_shrink([false, false]).show(ui, |ui| {
             if self.picked.len() > 1 {
                 ui.label(
@@ -240,7 +243,17 @@ impl App {
                                         } else if in_conflict.contains(path.as_str()) {
                                             t = t.color(theme::WARN);
                                         }
-                                        ui.add(egui::Label::new(t).truncate());
+                                        if previewing.as_deref() == Some(path.as_str()) {
+                                            t = t.strong().background_color(theme::CONTROL_HOVER);
+                                        }
+                                        if ui
+                                            .add(egui::Label::new(t).truncate().sense(egui::Sense::click()))
+                                            .on_hover_text("Clic: vista previa")
+                                            .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                            .clicked()
+                                        {
+                                            actions.push(Action::Preview(Some(path.clone())));
+                                        }
                                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                             ui.label(RichText::new(human(*size)).small().weak());
                                         });
@@ -249,11 +262,22 @@ impl App {
                             });
                         save_h = resize_handle(ui, &mut files_h);
                     });
+                    if let Some(p) = &mut preview {
+                        ui.separator();
+                        if p.show(ui) {
+                            actions.push(Action::Preview(None));
+                        }
+                    } else {
+                        theme::help(ui, "Haz clic en un archivo para verlo (texturas, imágenes y textos).");
+                    }
                 }
             }
         });
         self.details_filter = file_filter;
         self.files_height = files_h;
+        if self.preview.is_none() {
+            self.preview = preview;
+        }
         if save_h {
             GuiState::update(|s| s.files_height = Some(files_h));
         }

@@ -14,13 +14,16 @@ use serde::{Deserialize, Serialize};
 
 use crate::sys;
 use crate::theme;
+use crate::update;
 use crate::work::{self, Analysis, GameState, Job, JobResult};
 
 mod details;
 mod import;
 mod keys;
 mod list;
+mod preview;
 mod settings;
+mod share;
 
 /// Archivos que se muestran como máximo dentro de un grupo de conflictos.
 const MAX_ROWS: usize = 300;
@@ -42,6 +45,7 @@ enum Dialog {
     DeleteProfile,
     Restore { delete_paks: bool },
     Import(import::ImportDialog),
+    ImportShared(share::ImportShared),
 }
 
 /// Cambios pedidos desde la interfaz; se aplican al final del cuadro.
@@ -57,6 +61,14 @@ enum Action {
     Restore(bool),
     /// F5: volver a leer todo.
     Refresh,
+    /// Copiar al portapapeles el código para compartir el perfil.
+    ShareCopy,
+    /// Guardar el perfil compartible en un archivo.
+    ShareSave,
+    /// Crear un perfil con lo importado de un amigo: nombre, perfil, addons que fallaron.
+    CreateFromShared(String, Box<Profile>, Vec<String>),
+    /// Ver un archivo del addon seleccionado en la vista previa (`None` = cerrarla).
+    Preview(Option<String>),
     /// Dejar fuera (`true`) o volver a incluir archivos de un addon.
     SetExcluded(String, Vec<String>, bool),
     /// Plegar o desplegar un grupo de la lista.
@@ -205,11 +217,16 @@ struct GuiState {
     /// Alto de la lista de archivos en Detalles.
     #[serde(default)]
     files_height: Option<f32>,
+    /// Buscar versión nueva al abrir (`None` = sí).
+    #[serde(default)]
+    check_updates: Option<bool>,
 }
 
 /// Límites del tamaño de la interfaz.
 pub(super) const MIN_SCALE: f32 = 0.7;
 pub(super) const MAX_SCALE: f32 = 1.6;
+/// Tamaño «Normal»: con el que abre la app la primera vez y al que vuelve Ctrl+0.
+pub(super) const DEFAULT_SCALE: f32 = 0.9;
 
 impl GuiState {
     fn path() -> PathBuf {
@@ -274,6 +291,13 @@ pub struct App {
     scale_draft: Option<f32>,
     /// Alto de la lista de archivos en Detalles (se cambia arrastrando su borde de abajo).
     files_height: f32,
+    /// Archivo abierto en la vista previa de Detalles.
+    preview: Option<preview::Preview>,
+    /// Buscar versión nueva al abrir.
+    check_updates: bool,
+    update_rx: Option<Receiver<Result<Option<update::NewVersion>, String>>>,
+    /// Resultado de la última búsqueda de versión nueva.
+    update: Option<Result<Option<update::NewVersion>, String>>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -400,13 +424,16 @@ impl App {
         egui_extras::install_image_loaders(&cc.egui_ctx);
         theme::apply(&cc.egui_ctx);
         let state = GuiState::load();
-        if let Some(z) = state.ui_scale {
-            cc.egui_ctx.set_zoom_factor(z.clamp(MIN_SCALE, MAX_SCALE));
-        }
+        let z = state.ui_scale.unwrap_or(DEFAULT_SCALE);
+        cc.egui_ctx.set_zoom_factor(z.clamp(MIN_SCALE, MAX_SCALE));
         let name =
             state.last_profile.filter(|n| Profile::list().contains(n)).unwrap_or_else(|| MAIN_PROFILE.to_string());
         let mut app = Self::blank(Profile::default());
         app.saved_scale = cc.egui_ctx.zoom_factor();
+        app.check_updates = state.check_updates.unwrap_or(true);
+        if app.check_updates {
+            app.start_update_check(&cc.egui_ctx);
+        }
         if let Some(h) = state.files_height {
             app.files_height = h.clamp(details::FILES_MIN_H, details::FILES_MAX_H);
         }
@@ -446,6 +473,10 @@ impl App {
             saved_scale: 1.0,
             scale_draft: None,
             files_height: details::FILES_DEFAULT_H,
+            preview: None,
+            check_updates: false,
+            update_rx: None,
+            update: None,
         }
     }
 
@@ -527,6 +558,18 @@ impl App {
         self.notice(Kind::Info, "Se volvieron a leer los addons y el estado del juego.");
     }
 
+    /// Pregunta a GitHub (en otro hilo) si hay una versión más nueva.
+    pub(super) fn start_update_check(&mut self, ctx: &egui::Context) {
+        if self.update_rx.is_none() {
+            self.update_rx = Some(work::spawn(ctx, update::check));
+        }
+    }
+
+    pub(super) fn set_check_updates(&mut self, on: bool) {
+        self.check_updates = on;
+        GuiState::update(|s| s.check_updates = Some(on));
+    }
+
     fn refresh_game(&mut self, ctx: &egui::Context) {
         if self.game_rx.is_none() {
             let p = self.profile.clone();
@@ -537,6 +580,12 @@ impl App {
 
     /// Recoge resultados de los hilos y lanza los que hagan falta.
     fn poll(&mut self, ctx: &egui::Context) {
+        if let Some(rx) = &self.update_rx
+            && let Ok(r) = rx.try_recv()
+        {
+            self.update = Some(r);
+            self.update_rx = None;
+        }
         // Guardar el perfil si cambió.
         if self.profile != self.saved {
             match self.profile.save(&Profile::path_for(&self.profile_name)) {
@@ -735,6 +784,9 @@ impl App {
     /// El addon que se ve en Detalles y que mueve el teclado.
     fn focus(&mut self, id: Option<String>, ctx: &egui::Context) {
         self.selected = id.clone();
+        if self.preview.as_ref().is_some_and(|p| Some(&p.addon) != id.as_ref()) {
+            self.preview = None;
+        }
         let Some(id) = id else { return };
         self.right_tab = RightTab::Details;
         if self.details.as_ref().is_some_and(|(d, _)| *d == id) {
@@ -750,6 +802,70 @@ impl App {
     fn run_inner(&mut self, action: Action, ctx: &egui::Context) {
         match action {
             Action::Refresh => self.refresh_all(ctx),
+            Action::ShareCopy | Action::ShareSave => {
+                let (shared, skipped) = l4d2mm_core::share::SharedProfile::from_profile(&self.profile);
+                if shared.addons.is_empty() {
+                    self.notice(
+                        Kind::Error,
+                        "No hay addons del Steam Workshop en este perfil: solo esos se pueden compartir.",
+                    );
+                    return;
+                }
+                let mut t = if matches!(action, Action::ShareCopy) {
+                    ctx.copy_text(shared.to_code());
+                    format!(
+                        "Se copió el código del perfil ({} addons). Pégalo en un chat; tu amigo lo importa en Compartir → Importar.",
+                        shared.addons.len()
+                    )
+                } else {
+                    let Some(path) = rfd::FileDialog::new()
+                        .set_title("Guardar perfil para compartir")
+                        .add_filter("Perfil compartido", &["json"])
+                        .set_file_name(format!("{}.mml4d2.json", self.profile_name))
+                        .save_file()
+                    else {
+                        return;
+                    };
+                    match std::fs::write(&path, shared.to_json()) {
+                        Ok(()) => {
+                            format!("Se guardó el perfil ({} addons) en {}.", shared.addons.len(), path.display())
+                        }
+                        Err(e) => {
+                            self.notice(Kind::Error, format!("No se pudo guardar: {e}"));
+                            return;
+                        }
+                    }
+                };
+                if !skipped.is_empty() {
+                    t.push_str(&format!(" No van {} que no son del Workshop: {}.", skipped.len(), skipped.join(", ")));
+                }
+                self.notice(Kind::Info, t);
+            }
+            Action::CreateFromShared(name, p, failed) => {
+                let path = Profile::path_for(&name);
+                if path.exists() {
+                    self.notice(Kind::Error, format!("Ya existe un perfil llamado {name}"));
+                    return;
+                }
+                let n = p.addons.len();
+                match p.save(&path) {
+                    Ok(()) => {
+                        self.switch_profile(&name, ctx);
+                        self.notice(Kind::Info, format!("Perfil «{name}» creado con {n} addons."));
+                        for f in failed {
+                            self.notice(Kind::Error, format!("No se pudo agregar {f}"));
+                        }
+                    }
+                    Err(e) => self.notice(Kind::Error, format!("No se pudo crear el perfil: {e}")),
+                }
+            }
+            Action::Preview(path) => {
+                self.preview = path.and_then(|p| {
+                    let id = self.selected.clone()?;
+                    let source = self.profile.addons[self.pos(&id)?].source.clone();
+                    Some(preview::Preview::start(ctx, id, source, p))
+                });
+            }
             Action::SetExcluded(id, paths, exclude) => {
                 if let Some(i) = self.pos(&id) {
                     let set = &mut self.profile.addons[i].excluded;
@@ -1059,6 +1175,22 @@ impl App {
             if self.profile_name != MAIN_PROFILE && ui.button("🗑 Borrar perfil").clicked() {
                 self.dialog = Dialog::DeleteProfile;
             }
+            ui.menu_button("Compartir", |ui| {
+                ui.label(RichText::new("Solo van los addons del Steam Workshop, nunca rutas de tu PC.").small().weak());
+                if ui.button("📋 Copiar código del perfil").clicked() {
+                    actions.push(Action::ShareCopy);
+                    ui.close();
+                }
+                if ui.button("💾 Guardar como archivo…").clicked() {
+                    actions.push(Action::ShareSave);
+                    ui.close();
+                }
+                ui.separator();
+                if ui.button("📥 Importar perfil de un amigo…").clicked() {
+                    self.dialog = Dialog::ImportShared(share::ImportShared::new(String::new()));
+                    ui.close();
+                }
+            });
             ui.separator();
             let undo_tip = self.history.undo.last().map_or("Nada que deshacer".to_string(), |(l, _)| {
                 format!("Deshacer: {l} ({})", ui.ctx().format_shortcut(&keys::UNDO))
@@ -1083,6 +1215,14 @@ impl App {
                 actions.push(Action::Redo);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if let Some(Ok(Some(v))) = &self.update
+                    && ui
+                        .add(theme::primary(&format!("⬆ Nueva versión {}", v.tag)))
+                        .on_hover_text("Abre la página de descarga en GitHub")
+                        .clicked()
+                {
+                    actions.push(Action::OpenUrl(v.url.clone()));
+                }
                 let open = self.right_tab == RightTab::Settings;
                 if ui
                     .add(egui::Button::new("⚙ Configuración").selected(open))
@@ -1501,6 +1641,10 @@ impl App {
                     });
                 });
             }
+            Dialog::ImportShared(d) => {
+                let game = self.installed_game();
+                close = d.show(ctx, &self.profile, game.as_ref(), actions);
+            }
             Dialog::Import(d) => match d.show(ctx, actions) {
                 import::ImportOutcome::Keep => {}
                 import::ImportOutcome::Close => close = true,
@@ -1577,6 +1721,17 @@ impl App {
                 self.anchor = ids.first().cloned();
                 let focus = ids.last().cloned();
                 self.set_selection(ids.into_iter().collect(), focus, ctx);
+            }
+            // preview:<id>:<ruta interna>
+            s if s.starts_with("preview:") => {
+                let Some((id, path)) = s["preview:".len()..].split_once(':') else { return };
+                self.focus(Some(id.to_string()), ctx);
+                self.run(Action::Preview(Some(path.to_string())), ctx);
+            }
+            // Ventana de importar con el código del perfil actual ya pegado.
+            "share" => {
+                let code = l4d2mm_core::share::SharedProfile::from_profile(&self.profile).0.to_code();
+                self.dialog = Dialog::ImportShared(share::ImportShared::new(code));
             }
             "import" => {
                 let Some(g) = &self.game else { return };
@@ -1732,6 +1887,17 @@ mod tests {
         h.run_steps(2);
         assert!(h.query_by_label("El seleccionado le gana (2)").is_some());
         assert!(h.query_by_label("Le gana al seleccionado (1)").is_some());
+    }
+
+    #[test]
+    fn compartir_solo_si_hay_addons_del_workshop() {
+        let ctx = egui::Context::default();
+        let mut app = test_app(&["a"]);
+        app.run(Action::ShareCopy, &ctx);
+        assert!(app.notices.last().is_some_and(|(k, _)| matches!(k, Kind::Error)), "sin workshop no hay código");
+        app.profile.addons[0].source = PathBuf::from("123456789.vpk");
+        app.run(Action::ShareCopy, &ctx);
+        assert!(app.notices.last().is_some_and(|(_, t)| t.contains("Se copió")));
     }
 
     #[test]

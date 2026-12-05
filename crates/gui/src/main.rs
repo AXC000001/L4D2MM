@@ -4,6 +4,7 @@
 mod app;
 mod sys;
 mod theme;
+mod update;
 mod work;
 
 fn main() -> eframe::Result<()> {

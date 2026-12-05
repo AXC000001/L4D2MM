@@ -35,7 +35,8 @@ impl App {
                 let mut folder = self.profile.mods_folder.clone();
                 // Primero el botón (a la derecha) y el cuadro de texto usa lo que sobre: así nunca
                 // pide más ancho del que hay (antes empujaba el panel hasta tapar la lista).
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let row = egui::vec2(ui.available_width(), theme::CONTROL_H);
+                ui.allocate_ui_with_layout(row, egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if let Some(root) = &game_root {
                         let dir = root.join(&self.profile.mods_folder);
                         if ui.add_enabled(dir.is_dir(), egui::Button::new("📂 Abrir")).clicked() {
@@ -86,6 +87,43 @@ impl App {
             });
 
             ui.add_space(theme::GAP);
+            theme::card(ui, "Actualizaciones", |ui| {
+                ui.label(format!("Versión instalada: {}", update::CURRENT));
+                let mut on = self.check_updates;
+                if ui.checkbox(&mut on, "Avisarme al abrir si hay una versión nueva").changed() {
+                    self.set_check_updates(on);
+                }
+                ui.horizontal_wrapped(|ui| {
+                    let busy = self.update_rx.is_some();
+                    if ui.add_enabled(!busy, egui::Button::new("Buscar ahora")).clicked() {
+                        self.start_update_check(ui.ctx());
+                    }
+                    match (&self.update, busy) {
+                        (_, true) => {
+                            ui.spinner();
+                        }
+                        (Some(Ok(Some(v))), _) => {
+                            if ui.link(format!("Hay una versión nueva: {}", v.tag)).clicked() {
+                                actions.push(Action::OpenUrl(v.url.clone()));
+                            }
+                        }
+                        (Some(Ok(None)), _) => {
+                            ui.label(RichText::new("✓ Estás al día").color(theme::OK));
+                        }
+                        (Some(Err(e)), _) => {
+                            ui.label(RichText::new(format!("No se pudo consultar: {e}")).color(theme::WARN));
+                        }
+                        (None, _) => {}
+                    }
+                });
+                theme::help(
+                    ui,
+                    "Solo pregunta a github.com cuál es la última versión publicada; no envía nada tuyo. \
+                     La app nunca se actualiza sola: tú decides si descargas la nueva.",
+                );
+            });
+
+            ui.add_space(theme::GAP);
             theme::card(ui, "Perfiles", |ui| {
                 let path = Profile::path_for(&self.profile_name);
                 ui.add(egui::Label::new(RichText::new(path.display().to_string()).monospace()).wrap());
@@ -109,7 +147,25 @@ impl App {
             let ctx = ui.ctx().clone();
             let current = ctx.zoom_factor();
             let mut pct = (self.scale_draft.unwrap_or(current) * 100.0).round();
-            ui.horizontal_wrapped(|ui| {
+            // Arriba los tres tamaños rápidos, del mismo ancho y llenando la fila.
+            ui.horizontal(|ui| {
+                let gap = ui.spacing().item_spacing.x;
+                let w = ((ui.available_width() - 2.0 * gap) / 3.0).max(60.0);
+                for (label, value) in [("Chico · 80 %", 0.8), ("Normal · 90 %", DEFAULT_SCALE), ("Grande · 100 %", 1.0)]
+                {
+                    let on = (current - value).abs() < 0.001 && self.scale_draft.is_none();
+                    let button = egui::Button::new(label).selected(on).min_size(egui::vec2(w, theme::CONTROL_H));
+                    if ui.add(button).clicked() {
+                        ctx.set_zoom_factor(value);
+                    }
+                }
+            });
+            // Abajo el ajuste fino, a todo lo ancho.
+            ui.horizontal(|ui| {
+                ui.label("Ajuste fino:");
+                let value_box = 80.0;
+                ui.spacing_mut().slider_width =
+                    (ui.available_width() - value_box - ui.spacing().item_spacing.x).max(80.0);
                 let resp = ui.add(
                     egui::Slider::new(&mut pct, MIN_SCALE * 100.0..=MAX_SCALE * 100.0)
                         .step_by(5.0)
@@ -125,14 +181,8 @@ impl App {
                     self.scale_draft = None;
                     ctx.set_zoom_factor(pct / 100.0);
                 }
-                for (label, value) in [("Chico", 0.85), ("Normal", 1.0), ("Grande", 1.2)] {
-                    let on = (current - value).abs() < 0.001 && self.scale_draft.is_none();
-                    if ui.add(egui::Button::new(label).selected(on)).clicked() {
-                        ctx.set_zoom_factor(value);
-                    }
-                }
             });
-            theme::help(ui, "También con Ctrl + y Ctrl − (Ctrl+0 vuelve a 100 %). Se recuerda al cerrar.");
+            theme::help(ui, "También con Ctrl + y Ctrl − (Ctrl+0 vuelve a Normal). Se recuerda al cerrar.");
         });
     }
 }

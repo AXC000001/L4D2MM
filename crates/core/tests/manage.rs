@@ -418,3 +418,45 @@ fn grupos_se_juntan_y_se_guardan() {
     assert_eq!(text.matches("\"group\"").count(), 2, "solo se guarda en los que tienen grupo");
     assert_eq!(Profile::load(&path).unwrap(), p);
 }
+
+#[test]
+fn compartir_e_importar_perfil() {
+    use l4d2mm_core::share::SharedProfile;
+    let tmp = tempfile::tempdir().unwrap();
+    let game = fake_game(tmp.path());
+    // Dos addons "del workshop": uno en mi carpeta de addons, otro en addons/workshop del juego.
+    two_aks(tmp.path());
+    let mine = tmp.path().join("111111.vpk");
+    fs::copy(tmp.path().join("a_dir.vpk"), &mine).unwrap();
+    fs::create_dir_all(game.workshop_dir()).unwrap();
+    fs::copy(tmp.path().join("b_dir.vpk"), game.workshop_dir().join("222222.vpk")).unwrap();
+
+    // El amigo tiene 222222 primero (desactivado, en un grupo), luego 111111, y uno que yo no tengo.
+    let mut friend = Profile::default();
+    for (src, id) in [("b_dir.vpk", "222222"), ("a_dir.vpk", "111111"), ("a_dir.vpk", "333333")] {
+        let p = tmp.path().join("amigo").join(format!("{id}.vpk"));
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::copy(tmp.path().join(src), &p).unwrap();
+        friend.add(&p).unwrap();
+    }
+    friend.addons[0].enabled = false;
+    friend.addons[0].group = Some("Armas".into());
+    friend.set_override("models/v_models/v_rifle_ak47.mdl", "111111").unwrap();
+    let code = SharedProfile::from_profile(&friend).0.to_code();
+
+    // Yo pego el código.
+    let shared = SharedProfile::parse(&code).unwrap();
+    let mut me = Profile::default();
+    me.add(&mine).unwrap();
+    let found = shared.locate(&me, Some(&game));
+    assert!(found[0].as_ref().unwrap().ends_with("222222.vpk"), "lo encuentra en addons/workshop");
+    assert!(found[1].as_ref().unwrap().ends_with("111111.vpk"), "lo encuentra en mi perfil");
+    assert!(found[2].is_none(), "me falta suscribirme");
+
+    let (p, failed) = shared.to_profile(&found, &me);
+    assert!(failed.is_empty());
+    assert_eq!(ids(&p), ["222222", "111111"], "mismo orden que el amigo");
+    assert!(!p.addons[0].enabled);
+    assert_eq!(p.addons[0].group.as_deref(), Some("Armas"));
+    assert_eq!(p.overrides.get("models/v_models/v_rifle_ak47.mdl").map(String::as_str), Some("111111"));
+}
