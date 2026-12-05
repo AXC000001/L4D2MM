@@ -38,12 +38,18 @@ pub fn with_line(text: &str, folder: &str) -> Result<Option<String>> {
     let search = lines
         .iter()
         .position(|l| tokens(l).first().is_some_and(|t| t.eq_ignore_ascii_case("searchpaths")))
-        .ok_or_else(|| Error::GameInfo("no se encontró el bloque SearchPaths".into()))?;
+        .ok_or_else(|| {
+            Error::GameInfo(
+                crate::t!("no se encontró el bloque SearchPaths", "the SearchPaths block was not found").into(),
+            )
+        })?;
     let first_game = lines[search + 1..]
         .iter()
         .position(|l| tokens(l).first().is_some_and(|t| t.to_ascii_lowercase().starts_with("game")))
         .map(|i| i + search + 1)
-        .ok_or_else(|| Error::GameInfo("SearchPaths no tiene ninguna línea Game".into()))?;
+        .ok_or_else(|| {
+            Error::GameInfo(crate::t!("SearchPaths no tiene ninguna línea Game", "SearchPaths has no Game line").into())
+        })?;
 
     let line = lines[first_game];
     let indent: String = line.chars().take_while(|c| *c == ' ' || *c == '\t').collect();
@@ -88,7 +94,13 @@ pub fn backup_path(gameinfo: &Path) -> PathBuf {
 
 fn read_text(path: &Path) -> Result<String> {
     let bytes = fs::read(path).map_err(|e| Error::io(path, e))?;
-    String::from_utf8(bytes).map_err(|_| Error::GameInfo(format!("{} no es texto UTF-8; no se toca", path.display())))
+    String::from_utf8(bytes).map_err(|_| {
+        Error::GameInfo(crate::tr!(
+            "{} no es texto UTF-8; no se toca",
+            "{} is not UTF-8 text; left untouched",
+            path.display()
+        ))
+    })
 }
 
 fn write_atomic(path: &Path, text: &str) -> Result<()> {

@@ -5,6 +5,7 @@ pub mod addonlist;
 pub mod apply;
 pub mod error;
 pub mod gameinfo;
+pub mod i18n;
 pub mod kv;
 pub mod merge;
 pub mod profile;

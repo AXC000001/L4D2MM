@@ -27,9 +27,11 @@ pub enum VtfError {
 impl fmt::Display for VtfError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            VtfError::NotVtf => write!(f, "no es una textura VTF"),
-            VtfError::Truncated => write!(f, "la textura está incompleta"),
-            VtfError::Unsupported(s) => write!(f, "formato de textura no soportado: {s}"),
+            VtfError::NotVtf => f.write_str(crate::t!("no es una textura VTF", "not a VTF texture")),
+            VtfError::Truncated => f.write_str(crate::t!("la textura está incompleta", "the texture is incomplete")),
+            VtfError::Unsupported(s) => {
+                f.write_str(&crate::tr!("formato de textura no soportado: {s}", "unsupported texture format: {s}"))
+            }
         }
     }
 }
@@ -90,7 +92,7 @@ impl Fmt {
             23 | 26 => Fmt::Uvwq8888,
             -1 => return Err(VtfError::Unsupported("ninguno".into())),
             7 => return Err(VtfError::Unsupported("P8".into())),
-            24 | 25 => return Err(VtfError::Unsupported("HDR de 16 bits".into())),
+            24 | 25 => return Err(VtfError::Unsupported(crate::t!("HDR de 16 bits", "16-bit HDR").into())),
             n => return Err(VtfError::Unsupported(format!("#{n}"))),
         })
     }
@@ -158,7 +160,7 @@ pub fn decode(bytes: &[u8]) -> Result<VtfImage, VtfError> {
     let major = u32_at(bytes, 4)?;
     let minor = u32_at(bytes, 8)?;
     if major != 7 {
-        return Err(VtfError::Unsupported(format!("versión {major}.{minor}")));
+        return Err(VtfError::Unsupported(crate::tr!("versión {major}.{minor}", "version {major}.{minor}")));
     }
     let header_size = u32_at(bytes, 12)? as usize;
     let width = u32::from(u16_at(bytes, 16)?);

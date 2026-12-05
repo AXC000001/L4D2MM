@@ -82,7 +82,13 @@ pub fn disabled_by_us(game: &GameInstall) -> Vec<String> {
 
 fn read_list(path: &Path) -> Result<String> {
     let bytes = fs::read(path).map_err(|e| Error::io(path, e))?;
-    String::from_utf8(bytes).map_err(|_| Error::Other(format!("{} no es texto UTF-8; no se toca", path.display())))
+    String::from_utf8(bytes).map_err(|_| {
+        Error::Other(crate::tr!(
+            "{} no es texto UTF-8; no se toca",
+            "{} is not UTF-8 text; left untouched",
+            path.display()
+        ))
+    })
 }
 
 fn write_list(path: &Path, text: &str) -> Result<()> {

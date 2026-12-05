@@ -30,23 +30,31 @@ impl App {
         let active = self.profile.addons.iter().filter(|r| r.enabled).count();
         let wide = ui.available_width() >= WIDE_HEADER;
         ui.horizontal(|ui| {
-            ui.strong(format!("Addons ({active} activos de {n})"));
+            ui.strong(tr!("Addons ({active} activos de {n})", "Addons ({active} enabled of {n})"));
             if n > 0 {
-                if ui.add_enabled(active < n, egui::Button::new("Todos")).on_hover_text("Activar todos").clicked() {
+                if ui
+                    .add_enabled(active < n, egui::Button::new(t!("Todos", "All")))
+                    .on_hover_text(t!("Activar todos", "Enable all"))
+                    .clicked()
+                {
                     actions.push(Action::SetAll(true));
                 }
-                if ui.add_enabled(active > 0, egui::Button::new("Ninguno")).on_hover_text("Desactivar todos").clicked()
+                if ui
+                    .add_enabled(active > 0, egui::Button::new(t!("Ninguno", "None")))
+                    .on_hover_text(t!("Desactivar todos", "Disable all"))
+                    .clicked()
                 {
                     actions.push(Action::SetAll(false));
                 }
                 // Se queda abierto al elegir, para poder invertir con otro clic.
                 let keep_open = egui::containers::menu::MenuConfig::new()
                     .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
-                egui::containers::menu::MenuButton::new("Ordenar…").config(keep_open).ui(ui, |ui| {
+                egui::containers::menu::MenuButton::new(t!("Ordenar…", "Sort…")).config(keep_open).ui(ui, |ui| {
                     ui.label(
-                        RichText::new(
+                        RichText::new(t!(
                             "Cambia la prioridad de toda la lista. Clic otra vez = al revés. Ctrl+Z deshace.",
-                        )
+                            "Changes the priority of the whole list. Click again = reverse. Ctrl+Z undoes."
+                        ))
                         .small()
                         .weak(),
                     );
@@ -54,8 +62,11 @@ impl App {
                         // La opción que ya está aplicada lleva ✔ y, al pulsarla, se invierte.
                         let current = self.sorted_as(by);
                         let (text, hover) = match current {
-                            Some(rev) => (format!("✔ {}", by.label(rev)), format!("Clic: {}", by.label(!rev))),
-                            None => (format!("    {}", by.label(false)), "Clic otra vez para invertir".to_string()),
+                            Some(rev) => (format!("✔ {}", by.label(rev)), tr!("Clic: {}", "Click: {}", by.label(!rev))),
+                            None => (
+                                format!("    {}", by.label(false)),
+                                t!("Clic otra vez para invertir", "Click again to reverse").to_string(),
+                            ),
                         };
                         let button = egui::Button::new(text).selected(current.is_some());
                         let useful = self.sort_matters(by);
@@ -84,21 +95,27 @@ impl App {
             ui.add(
                 egui::TextEdit::singleline(&mut self.filter)
                     .id(keys::search_id())
-                    .hint_text("Buscar nombre o grupo… (Ctrl+F)")
+                    .hint_text(t!("Buscar nombre o grupo… (Ctrl+F)", "Search name or group… (Ctrl+F)"))
                     .desired_width(220.0),
             );
-            if !self.filter.is_empty() && ui.add(theme::icon("×")).on_hover_text("Borrar búsqueda").clicked() {
+            if !self.filter.is_empty()
+                && ui.add(theme::icon("×")).on_hover_text(t!("Borrar búsqueda", "Clear search")).clicked()
+            {
                 self.filter.clear();
             }
             let with = self.analysis.as_ref().map_or(0, |a| a.per_addon.len());
-            ui.checkbox(&mut self.only_conflicts, format!("Solo con conflictos ({with})"))
-                .on_hover_text("Mostrar solo los addons que chocan con otro");
+            ui.checkbox(&mut self.only_conflicts, tr!("Solo con conflictos ({with})", "Only with conflicts ({with})"))
+                .on_hover_text(t!(
+                    "Mostrar solo los addons que chocan con otro",
+                    "Show only addons that conflict with another"
+                ));
             // Se recorta si no cabe (antes empujaba la lista y cortaba los botones de las filas).
             ui.add(
                 egui::Label::new(
-                    RichText::new(
+                    RichText::new(t!(
                         "Arriba gana · arrastra para ordenar · Ctrl/Mayús+clic = varios · clic derecho = más",
-                    )
+                        "Top wins · drag to reorder · Ctrl/Shift+click = several · right-click = more"
+                    ))
                     .weak(),
                 )
                 .truncate(),
@@ -112,8 +129,14 @@ impl App {
         if n == 0 {
             ui.add_space(40.0);
             ui.vertical_centered(|ui| {
-                ui.label(RichText::new("No hay addons en este perfil.").size(theme::SIZE_BIG));
-                ui.label("Arrastra archivos .vpk a esta ventana, o usa los botones de arriba.");
+                ui.label(
+                    RichText::new(t!("No hay addons en este perfil.", "There are no addons in this profile."))
+                        .size(theme::SIZE_BIG),
+                );
+                ui.label(t!(
+                    "Arrastra archivos .vpk a esta ventana, o usa los botones de arriba.",
+                    "Drag .vpk files onto this window, or use the buttons above."
+                ));
             });
             return;
         }
@@ -282,7 +305,14 @@ impl App {
                             self.addon_row(ui, from, to + j, false, true, &mut ignored);
                         }
                         if block.len() > 1 && dgroup.is_none() {
-                            ui.label(RichText::new(format!("   + {} más seleccionados", block.len() - 1)).strong());
+                            ui.label(
+                                RichText::new(tr!(
+                                    "   + {} más seleccionados",
+                                    "   + {} more selected",
+                                    block.len() - 1
+                                ))
+                                .strong(),
+                            );
                         }
                     });
                 });
@@ -334,7 +364,11 @@ impl App {
                         let grip = grip(ui, g, can_drag && !floating, floating);
                         let start = if grip.drag_started() { grip.interact_pointer_pos().map(|p| p.y) } else { None };
                         let arrow = if collapsed { "▶" } else { "▼" };
-                        let tip = if collapsed { "Desplegar el grupo" } else { "Plegar el grupo" };
+                        let tip = if collapsed {
+                            t!("Desplegar el grupo", "Expand the group")
+                        } else {
+                            t!("Plegar el grupo", "Collapse the group")
+                        };
                         if ui
                             .add(egui::Button::new(RichText::new(arrow).color(color)).frame(false))
                             .on_hover_text(tip)
@@ -344,13 +378,23 @@ impl App {
                         }
                         ui.add(egui::Label::new(RichText::new(g).strong().color(color)).selectable(false));
                         ui.add(
-                            egui::Label::new(RichText::new(format!("{} addons · {on} activos", run.len())).weak())
-                                .selectable(false),
+                            egui::Label::new(
+                                RichText::new(tr!("{} addons · {on} activos", "{} addons · {on} enabled", run.len()))
+                                    .weak(),
+                            )
+                            .selectable(false),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let mut all = on == run.len();
                             let cb = egui::Checkbox::new(&mut all, "").indeterminate(on > 0 && on < run.len());
-                            if ui.add(cb).on_hover_text("Activar / desactivar todo el grupo").changed() {
+                            if ui
+                                .add(cb)
+                                .on_hover_text(t!(
+                                    "Activar / desactivar todo el grupo",
+                                    "Enable / disable the whole group"
+                                ))
+                                .changed()
+                            {
                                 actions.push(Action::SetEnabled(ids.clone(), all));
                             }
                         });
@@ -373,34 +417,40 @@ impl App {
             if can_drag && resp.hovered() && !ui.ctx().is_being_dragged(resp.id) {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
             }
-            let resp =
-                resp.on_hover_text("Clic: plegar/desplegar · arrastra para mover todo el grupo · clic derecho = más");
+            let resp = resp.on_hover_text(t!(
+                "Clic: plegar/desplegar · arrastra para mover todo el grupo · clic derecho = más",
+                "Click: collapse/expand · drag to move the whole group · right-click = more"
+            ));
             resp.context_menu(|ui| {
-                ui.label(RichText::new(format!("Grupo «{g}»")).strong().color(color));
+                ui.label(RichText::new(tr!("Grupo «{g}»", "Group “{g}”")).strong().color(color));
                 ui.separator();
-                if ui.button("Seleccionar sus addons").clicked() {
+                if ui.button(t!("Seleccionar sus addons", "Select its addons")).clicked() {
                     actions.push(Action::SelectIds(ids.clone()));
                     ui.close();
                 }
-                if ui.button("⤒ Mover arriba del todo").clicked() {
+                if ui.button(t!("⤒ Mover arriba del todo", "⤒ Move to the top")).clicked() {
                     actions.push(Action::MoveBlock(ids.clone(), 0));
                     ui.close();
                 }
-                if ui.button("⤓ Mover abajo del todo").clicked() {
+                if ui.button(t!("⤓ Mover abajo del todo", "⤓ Move to the bottom")).clicked() {
                     actions.push(Action::MoveBlock(ids.clone(), usize::MAX));
                     ui.close();
                 }
                 ui.separator();
-                if ui.button("Plegar todos los grupos").clicked() {
+                if ui.button(t!("Plegar todos los grupos", "Collapse all groups")).clicked() {
                     actions.push(Action::SetAllCollapsed(true));
                     ui.close();
                 }
-                if ui.button("Desplegar todos los grupos").clicked() {
+                if ui.button(t!("Desplegar todos los grupos", "Expand all groups")).clicked() {
                     actions.push(Action::SetAllCollapsed(false));
                     ui.close();
                 }
                 ui.separator();
-                if ui.button("Deshacer el grupo").on_hover_text("Los addons se quedan donde están").clicked() {
+                if ui
+                    .button(t!("Deshacer el grupo", "Ungroup"))
+                    .on_hover_text(t!("Los addons se quedan donde están", "The addons stay where they are"))
+                    .clicked()
+                {
                     actions.push(Action::SetGroup(ids.clone(), None));
                     ui.close();
                 }
@@ -415,14 +465,14 @@ impl App {
         for b in order {
             match b {
                 0 => {
-                    if ui.button("📄 Agregar .vpk…").clicked()
+                    if ui.button(t!("📄 Agregar .vpk…", "📄 Add .vpk…")).clicked()
                         && let Some(files) = rfd::FileDialog::new().add_filter("Addon VPK", &["vpk"]).pick_files()
                     {
                         actions.push(Action::AddPaths(files));
                     }
                 }
                 1 => {
-                    if ui.button("📁 Agregar carpeta…").clicked()
+                    if ui.button(t!("📁 Agregar carpeta…", "📁 Add folder…")).clicked()
                         && let Some(dir) = rfd::FileDialog::new().pick_folder()
                     {
                         actions.push(Action::AddPaths(vec![dir]));
@@ -430,13 +480,17 @@ impl App {
                 }
                 _ => {
                     let new = self.game.as_ref().map_or(0, |g| g.new_vpks.len());
-                    let label =
-                        if new > 0 { format!("🎮 Del juego ({new} nuevos)") } else { "🎮 Del juego".into() };
+                    let label = if new > 0 {
+                        tr!("🎮 Del juego ({new} nuevos)", "🎮 From the game ({new} new)")
+                    } else {
+                        t!("🎮 Del juego", "🎮 From the game").into()
+                    };
                     if ui
                         .add_enabled(new > 0, egui::Button::new(label))
-                        .on_hover_text(
+                        .on_hover_text(t!(
                             "Elegir addons de left4dead2/addons y addons/workshop que aún no están en la lista",
-                        )
+                            "Choose addons from left4dead2/addons and addons/workshop that are not in the list yet"
+                        ))
                         .clicked()
                         && let Some(g) = &self.game
                     {
@@ -452,28 +506,39 @@ impl App {
         let ids = self.selection_ids();
         theme::row_frame(true, false).inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.strong(format!("{} seleccionados:", ids.len()));
-                if ui.button("Activar").clicked() {
+                ui.strong(tr!("{} seleccionados:", "{} selected:", ids.len()));
+                if ui.button(t!("Activar", "Enable")).clicked() {
                     actions.push(Action::SetEnabled(ids.clone(), true));
                 }
-                if ui.button("Desactivar").clicked() {
+                if ui.button(t!("Desactivar", "Disable")).clicked() {
                     actions.push(Action::SetEnabled(ids.clone(), false));
                 }
-                ui.menu_button("Grupo…", |ui| self.group_menu(ui, &ids, actions));
-                if ui.button("⤒ Arriba").on_hover_text("Mover arriba del todo").clicked() {
+                ui.menu_button(t!("Grupo…", "Group…"), |ui| self.group_menu(ui, &ids, actions));
+                if ui
+                    .button(t!("⤒ Arriba", "⤒ Top"))
+                    .on_hover_text(t!("Mover arriba del todo", "Move to the top"))
+                    .clicked()
+                {
                     actions.push(Action::MoveBlock(ids.clone(), 0));
                 }
-                if ui.button("⤓ Abajo").on_hover_text("Mover abajo del todo").clicked() {
+                if ui
+                    .button(t!("⤓ Abajo", "⤓ Bottom"))
+                    .on_hover_text(t!("Mover abajo del todo", "Move to the bottom"))
+                    .clicked()
+                {
                     actions.push(Action::MoveBlock(ids.clone(), usize::MAX));
                 }
                 if ui
-                    .button(RichText::new("Quitar").color(theme::ERROR))
-                    .on_hover_text("Quitar de la lista (no borra los archivos)")
+                    .button(RichText::new(t!("Quitar", "Remove")).color(theme::ERROR))
+                    .on_hover_text(t!(
+                        "Quitar de la lista (no borra los archivos)",
+                        "Remove from the list (does not delete the files)"
+                    ))
                     .clicked()
                 {
                     actions.push(Action::RemoveIds(ids.clone()));
                 }
-                if ui.button("× Deseleccionar").on_hover_text("Esc").clicked() {
+                if ui.button(t!("× Deseleccionar", "× Deselect")).on_hover_text("Esc").clicked() {
                     actions.push(Action::Select(None));
                 }
             });
@@ -521,29 +586,29 @@ impl App {
                         let start = if g.drag_started() { g.interact_pointer_pos().map(|p| p.y) } else { None };
                         ui.add(egui::Label::new(RichText::new(format!("{:>2}", pos + 1)).monospace().weak()).selectable(false));
                         let mut on = r.enabled;
-                        if ui.checkbox(&mut on, "").on_hover_text("Usar este addon").changed() {
+                        if ui.checkbox(&mut on, "").on_hover_text(t!("Usar este addon", "Use this addon")).changed() {
                             actions.push(Action::Toggle(i, on));
                         }
                         thumb_image(ui, &format!("thumb/{}", r.id), self.thumbs.get(&r.id).and_then(Option::as_ref));
 
                         // Primero lo de la derecha (botones y ⚠), así nunca se corta: el texto usa lo que sobre.
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.add(theme::icon("×")).on_hover_text("Quitar de la lista (no borra el archivo)").clicked() {
+                            if ui.add(theme::icon("×")).on_hover_text(t!("Quitar de la lista (no borra el archivo)", "Remove from the list (does not delete the file)")).clicked() {
                                 actions.push(Action::Remove(i));
                             }
-                            if ui.add_enabled(i + 1 < n, theme::icon("▼")).on_hover_text("Bajar").clicked() {
+                            if ui.add_enabled(i + 1 < n, theme::icon("▼")).on_hover_text(t!("Bajar", "Move down")).clicked() {
                                 actions.push(Action::Move(i, i + 1));
                             }
-                            if ui.add_enabled(i > 0, theme::icon("▲")).on_hover_text("Subir").clicked() {
+                            if ui.add_enabled(i > 0, theme::icon("▲")).on_hover_text(t!("Subir", "Move up")).clicked() {
                                 actions.push(Action::Move(i, i - 1));
                             }
                             if let Some((beaten, beats)) = rival {
                                 // Verde: el seleccionado le gana · rojo: le gana al seleccionado.
                                 if beats > 0 {
-                                    ui.add(rival_chip(format!("Le gana al seleccionado ({beats})"), theme::ERROR));
+                                    ui.add(rival_chip(tr!("Le gana al seleccionado ({beats})", "Beats the selected one ({beats})"), theme::ERROR));
                                 }
                                 if beaten > 0 {
-                                    ui.add(rival_chip(format!("El seleccionado le gana ({beaten})"), theme::OK));
+                                    ui.add(rival_chip(tr!("El seleccionado le gana ({beaten})", "The selected one beats it ({beaten})"), theme::OK));
                                 }
                             } else if r.enabled
                                 && let Some(c) = self.analysis.as_ref().and_then(|a| a.per_addon.get(&r.id))
@@ -553,8 +618,7 @@ impl App {
                                     egui::Label::new(RichText::new(format!("⚠ {}", c.total())).small().color(color))
                                         .selectable(false),
                                 )
-                                .on_hover_text(format!(
-                                    "Choca con otros addons en {} archivos: gana {} y pierde {}.\nHaz clic en la fila para ver con quién.",
+                                .on_hover_text(tr!("Choca con otros addons en {} archivos: gana {} y pierde {}.\nHaz clic en la fila para ver con quién.", "Conflicts with other addons in {} files: wins {} and loses {}.\nClick the row to see with which.",
                                     c.total(),
                                     c.wins,
                                     c.loses
@@ -586,9 +650,9 @@ impl App {
                                     }
                                     ui.add(egui::Label::new(title).selectable(false).truncate());
                                 });
-                                let mut sub = format!("{} · {} archivos · {}", r.id, r.files, human(r.size));
+                                let mut sub = tr!("{} · {} archivos · {}", "{} · {} files · {}", r.id, r.files, human(r.size));
                                 if !r.excluded.is_empty() {
-                                    sub.push_str(&format!(" · ✂ {} excluidos", r.excluded.len()));
+                                    sub.push_str(&tr!(" · ✂ {} excluidos", " · ✂ {} excluded", r.excluded.len()));
                                 }
                                 if let Some(a) = &r.author {
                                     sub = format!("{a} · {sub}");
@@ -648,27 +712,28 @@ impl App {
         let r = &self.profile.addons[i];
         if self.picked.len() > 1 && self.picked.contains(&r.id) {
             let ids = self.selection_ids();
-            ui.label(RichText::new(format!("{} addons seleccionados", ids.len())).strong());
+            ui.label(RichText::new(tr!("{} addons seleccionados", "{} addons selected", ids.len())).strong());
             ui.separator();
-            if ui.button("⤒ Mover arriba del todo").clicked() {
+            if ui.button(t!("⤒ Mover arriba del todo", "⤒ Move to the top")).clicked() {
                 actions.push(Action::MoveBlock(ids.clone(), 0));
                 ui.close();
             }
-            if ui.button("⤓ Mover abajo del todo").clicked() {
+            if ui.button(t!("⤓ Mover abajo del todo", "⤓ Move to the bottom")).clicked() {
                 actions.push(Action::MoveBlock(ids.clone(), usize::MAX));
                 ui.close();
             }
-            if ui.button("Activarlos").clicked() {
+            if ui.button(t!("Activarlos", "Enable them")).clicked() {
                 actions.push(Action::SetEnabled(ids.clone(), true));
                 ui.close();
             }
-            if ui.button("Desactivarlos").clicked() {
+            if ui.button(t!("Desactivarlos", "Disable them")).clicked() {
                 actions.push(Action::SetEnabled(ids.clone(), false));
                 ui.close();
             }
-            ui.menu_button("Grupo", |ui| self.group_menu(ui, &ids, actions));
+            ui.menu_button(t!("Grupo", "Group"), |ui| self.group_menu(ui, &ids, actions));
             ui.separator();
-            if ui.add(theme::danger(format!("× Quitar {} de la lista", ids.len()))).clicked() {
+            if ui.add(theme::danger(tr!("× Quitar {} de la lista", "× Remove {} from the list", ids.len()))).clicked()
+            {
                 actions.push(Action::RemoveIds(ids));
                 ui.close();
             }
@@ -677,38 +742,39 @@ impl App {
 
         ui.label(RichText::new(r.display_name()).strong());
         ui.separator();
-        if ui.button("📂 Abrir carpeta contenedora").clicked() {
+        if ui.button(t!("📂 Abrir carpeta contenedora", "📂 Open containing folder")).clicked() {
             actions.push(Action::Reveal(r.source.clone()));
             ui.close();
         }
         if let Some(id) = sys::workshop_id(&r.source)
-            && ui.button("🌐 Ver en el Steam Workshop").clicked()
+            && ui.button(t!("🌐 Ver en el Steam Workshop", "🌐 View on the Steam Workshop")).clicked()
         {
             actions.push(Action::OpenUrl(sys::workshop_url(&id)));
             ui.close();
         }
-        if ui.button("📋 Copiar ruta del archivo").clicked() {
+        if ui.button(t!("📋 Copiar ruta del archivo", "📋 Copy file path")).clicked() {
             let path = r.source.display().to_string();
             ui.ctx().copy_text(path.strip_prefix(r"\\?\").unwrap_or(&path).to_string());
             ui.close();
         }
         ui.separator();
-        if ui.add_enabled(i > 0, egui::Button::new("⤒ Mover arriba del todo")).clicked() {
+        if ui.add_enabled(i > 0, egui::Button::new(t!("⤒ Mover arriba del todo", "⤒ Move to the top"))).clicked() {
             actions.push(Action::Move(i, 0));
             ui.close();
         }
-        if ui.add_enabled(i + 1 < n, egui::Button::new("⤓ Mover abajo del todo")).clicked() {
+        if ui.add_enabled(i + 1 < n, egui::Button::new(t!("⤓ Mover abajo del todo", "⤓ Move to the bottom"))).clicked()
+        {
             actions.push(Action::Move(i, n - 1));
             ui.close();
         }
-        let toggle = if r.enabled { "Desactivar" } else { "Activar" };
+        let toggle = if r.enabled { t!("Desactivar", "Disable") } else { t!("Activar", "Enable") };
         if ui.button(toggle).clicked() {
             actions.push(Action::Toggle(i, !r.enabled));
             ui.close();
         }
-        ui.menu_button("Grupo", |ui| self.group_menu(ui, std::slice::from_ref(&r.id), actions));
+        ui.menu_button(t!("Grupo", "Group"), |ui| self.group_menu(ui, std::slice::from_ref(&r.id), actions));
         ui.separator();
-        if ui.add(theme::danger("× Quitar de la lista")).clicked() {
+        if ui.add(theme::danger(t!("× Quitar de la lista", "× Remove from the list"))).clicked() {
             actions.push(Action::Remove(i));
             ui.close();
         }
@@ -716,7 +782,14 @@ impl App {
 
     /// Submenú para poner `ids` en un grupo existente o nuevo, o sacarlos.
     fn group_menu(&self, ui: &mut egui::Ui, ids: &[String], actions: &mut Vec<Action>) {
-        ui.label(RichText::new("Los grupos solo ordenan la lista: los addons del grupo quedan juntos.").small().weak());
+        ui.label(
+            RichText::new(t!(
+                "Los grupos solo ordenan la lista: los addons del grupo quedan juntos.",
+                "Groups only organize the list: the group's addons stay together."
+            ))
+            .small()
+            .weak(),
+        );
         let groups = self.profile.groups();
         for g in &groups {
             if ui.add(egui::Button::new(RichText::new(format!("● {g}")).color(group_color(g)))).clicked() {
@@ -732,9 +805,11 @@ impl App {
         let mut text: String = ui.data(|d| d.get_temp(text_id)).unwrap_or_default();
         let mut create = false;
         ui.horizontal(|ui| {
-            let edit = ui.add(egui::TextEdit::singleline(&mut text).hint_text("Grupo nuevo…").desired_width(140.0));
+            let edit = ui.add(
+                egui::TextEdit::singleline(&mut text).hint_text(t!("Grupo nuevo…", "New group…")).desired_width(140.0),
+            );
             create = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            create |= ui.add_enabled(!text.trim().is_empty(), egui::Button::new("Crear")).clicked();
+            create |= ui.add_enabled(!text.trim().is_empty(), egui::Button::new(t!("Crear", "Create"))).clicked();
         });
         if create && !text.trim().is_empty() {
             actions.push(Action::SetGroup(ids.to_vec(), Some(text.trim().to_string())));
@@ -745,14 +820,17 @@ impl App {
         let in_group = ids.iter().any(|id| self.pos(id).is_some_and(|i| self.profile.addons[i].group.is_some()));
         if let Some(g) = ids.first().and_then(|id| self.pos(id)).and_then(|i| self.profile.addons[i].group.clone())
             && ui
-                .button(format!("Volver a juntar «{g}»"))
-                .on_hover_text("Pone todo el grupo junto, donde está su primer addon")
+                .button(tr!("Volver a juntar «{g}»", "Regroup “{g}”"))
+                .on_hover_text(t!(
+                    "Pone todo el grupo junto, donde está su primer addon",
+                    "Puts the whole group together, where its first addon is"
+                ))
                 .clicked()
         {
             actions.push(Action::JoinGroup(g));
             ui.close();
         }
-        if in_group && ui.button("Sacar del grupo").clicked() {
+        if in_group && ui.button(t!("Sacar del grupo", "Remove from group")).clicked() {
             actions.push(Action::SetGroup(ids.to_vec(), None));
             ui.close();
         }
@@ -799,7 +877,10 @@ pub(super) fn group_color(name: &str) -> Color32 {
 fn group_chip(ui: &mut egui::Ui, name: &str) -> egui::Response {
     let color = group_color(name);
     ui.add(egui::Button::new(RichText::new(name).small().color(Color32::BLACK)).fill(color).corner_radius(8.0).small())
-        .on_hover_text(format!("Grupo «{name}». Clic: seleccionar todo el grupo (luego lo puedes arrastrar junto)."))
+        .on_hover_text(tr!(
+            "Grupo «{name}». Clic: seleccionar todo el grupo (luego lo puedes arrastrar junto).",
+            "Group “{name}”. Click: select the whole group (then you can drag it together)."
+        ))
 }
 
 /// Miniatura en un recuadro fijo de 72×40 (o "VPK" si no hay). Al pasar el ratón se ve en grande.
@@ -844,7 +925,9 @@ fn grip(ui: &mut egui::Ui, name: &str, enabled: bool, active: bool) -> egui::Res
     let sense = if enabled { egui::Sense::drag() } else { egui::Sense::hover() };
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(22.0, 36.0), sense);
     if !active {
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, format!("Arrastrar {name}")));
+        resp.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::Button, enabled, tr!("Arrastrar {name}", "Drag {name}"))
+        });
     }
     let color = if active || (enabled && resp.hovered()) {
         ui.visuals().strong_text_color()
@@ -858,9 +941,10 @@ fn grip(ui: &mut egui::Ui, name: &str, enabled: bool, active: bool) -> egui::Res
     if active {
         resp
     } else if enabled {
-        resp.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text("Arrastra para cambiar la prioridad")
+        resp.on_hover_cursor(egui::CursorIcon::Grab)
+            .on_hover_text(t!("Arrastra para cambiar la prioridad", "Drag to change the priority"))
     } else {
-        resp.on_hover_text("Borra la búsqueda para poder ordenar")
+        resp.on_hover_text(t!("Borra la búsqueda para poder ordenar", "Clear the search to be able to reorder"))
     }
 }
 

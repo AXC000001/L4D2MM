@@ -8,8 +8,10 @@ use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, RichText};
+use l4d2mm_core::i18n::{self, Lang};
 use l4d2mm_core::profile::{self, MAIN_PROFILE, Profile};
 use l4d2mm_core::steam::GameInstall;
+use l4d2mm_core::{t, tr};
 use serde::{Deserialize, Serialize};
 
 use crate::sys;
@@ -136,27 +138,36 @@ impl SortBy {
     /// Texto de la opción, normal o al revés.
     pub(super) fn label(self, reversed: bool) -> &'static str {
         match (self, reversed) {
-            (SortBy::Name, false) => "Por nombre (A → Z)",
-            (SortBy::Name, true) => "Por nombre (Z → A)",
-            (SortBy::BiggestFirst, false) => "Los más grandes arriba",
-            (SortBy::BiggestFirst, true) => "Los más pequeños arriba",
-            (SortBy::EnabledFirst, false) => "Activos arriba",
-            (SortBy::EnabledFirst, true) => "Inactivos arriba",
-            (SortBy::ConflictsFirst, false) => "Con conflictos arriba",
-            (SortBy::ConflictsFirst, true) => "Sin conflictos arriba",
-            (SortBy::ByGroup, false) => "Por grupo",
-            (SortBy::ByGroup, true) => "Por grupo (al revés)",
+            (SortBy::Name, false) => t!("Por nombre (A → Z)", "By name (A → Z)"),
+            (SortBy::Name, true) => t!("Por nombre (Z → A)", "By name (Z → A)"),
+            (SortBy::BiggestFirst, false) => t!("Los más grandes arriba", "Largest first"),
+            (SortBy::BiggestFirst, true) => t!("Los más pequeños arriba", "Smallest first"),
+            (SortBy::EnabledFirst, false) => t!("Activos arriba", "Enabled first"),
+            (SortBy::EnabledFirst, true) => t!("Inactivos arriba", "Disabled first"),
+            (SortBy::ConflictsFirst, false) => t!("Con conflictos arriba", "With conflicts first"),
+            (SortBy::ConflictsFirst, true) => t!("Sin conflictos arriba", "Without conflicts first"),
+            (SortBy::ByGroup, false) => t!("Por grupo", "By group"),
+            (SortBy::ByGroup, true) => t!("Por grupo (al revés)", "By group (reversed)"),
         }
     }
 
     /// Por qué esta forma de ordenar no cambiaría nada ahora.
     pub(super) fn why_useless(self) -> &'static str {
         match self {
-            SortBy::Name => "Todos tienen el mismo nombre",
-            SortBy::BiggestFirst => "Todos pesan lo mismo",
-            SortBy::EnabledFirst => "Todos están activos (o todos desactivados): no cambiaría nada",
-            SortBy::ConflictsFirst => "Ningún addon choca con otro (o todos chocan): no cambiaría nada",
-            SortBy::ByGroup => "No hay grupos (clic derecho en un addon → Grupo): no cambiaría nada",
+            SortBy::Name => t!("Todos tienen el mismo nombre", "They all have the same name"),
+            SortBy::BiggestFirst => t!("Todos pesan lo mismo", "They're all the same size"),
+            SortBy::EnabledFirst => t!(
+                "Todos están activos (o todos desactivados): no cambiaría nada",
+                "They're all enabled (or all disabled): nothing would change"
+            ),
+            SortBy::ConflictsFirst => t!(
+                "Ningún addon choca con otro (o todos chocan): no cambiaría nada",
+                "No addon conflicts with another (or they all do): nothing would change"
+            ),
+            SortBy::ByGroup => t!(
+                "No hay grupos (clic derecho en un addon → Grupo): no cambiaría nada",
+                "There are no groups (right-click an addon → Group): nothing would change"
+            ),
         }
     }
 }
@@ -195,13 +206,15 @@ impl Action {
             Action::RemoveIds(..) => "quitar",
             Action::MoveBlock(..) => "mover",
             Action::SetGroup(..) => "grupo",
-            Action::JoinGroup(..) => "juntar grupo",
+            Action::JoinGroup(..) => t!("juntar grupo", "regroup"),
             Action::Sort(..) => "ordenar",
             Action::Move(..) => "mover",
             Action::Remove(..) => "quitar",
-            Action::SetOverride(..) | Action::ClearOverride(..) | Action::ClearAllOverrides => "decisión de conflicto",
-            Action::SetAll(..) => "activar/desactivar todos",
-            Action::SetExcluded(..) => "excluir archivos",
+            Action::SetOverride(..) | Action::ClearOverride(..) | Action::ClearAllOverrides => {
+                t!("decisión de conflicto", "conflict choice")
+            }
+            Action::SetAll(..) => t!("activar/desactivar todos", "enable/disable all"),
+            Action::SetExcluded(..) => t!("excluir archivos", "exclude files"),
             _ => return None,
         })
     }
@@ -220,6 +233,9 @@ struct GuiState {
     /// Buscar versión nueva al abrir (`None` = sí).
     #[serde(default)]
     check_updates: Option<bool>,
+    /// Idioma elegido ("es" / "en"). `None` = el del sistema (si no es espaÃ±ol, inglÃ©s).
+    #[serde(default)]
+    language: Option<String>,
 }
 
 /// Límites del tamaño de la interfaz.
@@ -424,6 +440,9 @@ impl App {
         egui_extras::install_image_loaders(&cc.egui_ctx);
         theme::apply(&cc.egui_ctx);
         let state = GuiState::load();
+        // L4D2MM_LANG=en|es fuerza el idioma (para probar sin cambiar lo guardado).
+        let lang = std::env::var("L4D2MM_LANG").ok().or(state.language.clone());
+        i18n::set(lang.as_deref().map_or_else(system_lang, Lang::from_code));
         let z = state.ui_scale.unwrap_or(DEFAULT_SCALE);
         cc.egui_ctx.set_zoom_factor(z.clamp(MIN_SCALE, MAX_SCALE));
         let name =
@@ -520,7 +539,10 @@ impl App {
                 GuiState::update(|s| s.last_profile = Some(name.to_string()));
                 self.refresh_game(ctx);
             }
-            Err(e) => self.notice(Kind::Error, format!("No se pudo abrir el perfil {name}: {e}")),
+            Err(e) => self.notice(
+                Kind::Error,
+                tr!("No se pudo abrir el perfil {name}: {e}", "Couldn't open the profile {name}: {e}"),
+            ),
         }
     }
 
@@ -562,7 +584,10 @@ impl App {
         self.focus(self.selected.clone(), ctx);
         self.right_tab = tab;
         self.refresh_game(ctx);
-        self.notice(Kind::Info, "Se volvieron a leer los addons y el estado del juego.");
+        self.notice(
+            Kind::Info,
+            t!("Se volvieron a leer los addons y el estado del juego.", "The addons and the game state were reloaded."),
+        );
     }
 
     /// Pregunta a GitHub (en otro hilo) si hay una versión más nueva.
@@ -570,6 +595,11 @@ impl App {
         if self.update_rx.is_none() {
             self.update_rx = Some(work::spawn(ctx, update::check));
         }
+    }
+
+    pub(super) fn set_language(&mut self, lang: Lang) {
+        i18n::set(lang);
+        GuiState::update(|s| s.language = Some(lang.code().to_string()));
     }
 
     pub(super) fn set_check_updates(&mut self, on: bool) {
@@ -598,7 +628,10 @@ impl App {
             match self.profile.save(&Profile::path_for(&self.profile_name)) {
                 Ok(()) => self.saved = self.profile.clone(),
                 Err(e) => {
-                    self.notice(Kind::Error, format!("No se pudo guardar el perfil: {e}"));
+                    self.notice(
+                        Kind::Error,
+                        tr!("No se pudo guardar el perfil: {e}", "Couldn't save the profile: {e}"),
+                    );
                     self.saved = self.profile.clone();
                 }
             }
@@ -650,61 +683,89 @@ impl App {
             JobResult::Added { profile, messages } => {
                 let before = self.snapshot();
                 self.profile = profile;
-                self.record("agregar addons", before);
+                self.record(t!("agregar addons", "add addons"), before);
                 for m in messages {
-                    let kind = if m.starts_with("No se pudo") { Kind::Error } else { Kind::Info };
+                    let kind =
+                        if m.starts_with("No se pudo") || m.starts_with("Couldn't") { Kind::Error } else { Kind::Info };
                     self.notice(kind, m);
                 }
             }
             JobResult::Applied(Ok(r)) => {
                 self.notice(
                     Kind::Info,
-                    format!(
+                    tr!(
                         "¡Listo! {} archivos ({}) en {}. gameinfo.txt: {}. Abre el juego para usar los mods.",
+                        "Done! {} files ({}) in {}. gameinfo.txt: {}. Open the game to use the mods.",
                         r.write.files,
                         human(r.write.bytes),
                         r.mods_dir.display(),
-                        if r.gameinfo.changed { "línea agregada" } else { "ya tenía la línea" }
+                        if r.gameinfo.changed {
+                            t!("línea agregada", "line added")
+                        } else {
+                            t!("ya tenía la línea", "already had the line")
+                        }
                     ),
                 );
                 if let Some(b) = &r.gameinfo.backup_created {
-                    self.notice(Kind::Info, format!("Copia de seguridad de gameinfo.txt: {}", b.display()));
+                    self.notice(
+                        Kind::Info,
+                        tr!("Copia de seguridad de gameinfo.txt: {}", "gameinfo.txt backup: {}", b.display()),
+                    );
                 }
                 if !r.write.crc_mismatches.is_empty() {
                     self.notice(
                         Kind::Warn,
-                        format!(
+                        tr!(
                             "{} archivos no coincidían con su CRC32 (addon dañado?).",
+                            "{} files didn't match their CRC32 (damaged addon?).",
                             r.write.crc_mismatches.len()
                         ),
                     );
                 }
             }
-            JobResult::Applied(Err(e)) => self.notice(Kind::Error, format!("No se aplicó: {e}")),
+            JobResult::Applied(Err(e)) => self.notice(Kind::Error, tr!("No se aplicó: {e}", "Not applied: {e}")),
             JobResult::Restored(Ok(r)) => {
-                let mut t = String::from("El juego quedó sin los mods de l4d2mm");
+                let mut t =
+                    String::from(t!("El juego quedó sin los mods de l4d2mm", "The game no longer has the l4d2mm mods"));
                 if r.deleted.is_empty() {
                     t.push('.');
                 } else {
-                    t.push_str(&format!(" y se borraron {} archivos del pak01.", r.deleted.len()));
+                    t.push_str(&tr!(
+                        " y se borraron {} archivos del pak01.",
+                        " and {} pak01 files were deleted.",
+                        r.deleted.len()
+                    ));
                 }
                 if !r.reenabled.is_empty() {
-                    t.push_str(&format!(
+                    t.push_str(&tr!(
                         " Se volvieron a activar {} addons en el menú Complementos, como los tenías.",
+                        " {} addons were re-enabled in the Add-ons menu, the way you had them.",
                         r.reenabled.len()
                     ));
                 }
                 self.notice(Kind::Info, t);
                 if let Some(e) = r.addonlist_error {
-                    self.notice(Kind::Error, format!("No se pudo reactivar el menú Complementos: {e}"));
+                    self.notice(
+                        Kind::Error,
+                        tr!(
+                            "No se pudo reactivar el menú Complementos: {e}",
+                            "Couldn't re-enable the Add-ons menu: {e}"
+                        ),
+                    );
                 }
             }
-            JobResult::Restored(Err(e)) => self.notice(Kind::Error, format!("No se restauró: {e}")),
+            JobResult::Restored(Err(e)) => self.notice(Kind::Error, tr!("No se restauró: {e}", "Not restored: {e}")),
             JobResult::Exported(Ok(r), dest) => self.notice(
                 Kind::Info,
-                format!("Exportados {} archivos ({}) a {}", r.files, human(r.bytes), dest.display()),
+                tr!(
+                    "Exportados {} archivos ({}) a {}",
+                    "Exported {} files ({}) to {}",
+                    r.files,
+                    human(r.bytes),
+                    dest.display()
+                ),
             ),
-            JobResult::Exported(Err(e), _) => self.notice(Kind::Error, format!("No se exportó: {e}")),
+            JobResult::Exported(Err(e), _) => self.notice(Kind::Error, tr!("No se exportó: {e}", "Not exported: {e}")),
         }
         self.refresh_game(ctx);
     }
@@ -814,20 +875,24 @@ impl App {
                 if shared.addons.is_empty() {
                     self.notice(
                         Kind::Error,
-                        "No hay addons del Steam Workshop en este perfil: solo esos se pueden compartir.",
+                        t!(
+                            "No hay addons del Steam Workshop en este perfil: solo esos se pueden compartir.",
+                            "There are no Steam Workshop addons in this profile: only those can be shared."
+                        ),
                     );
                     return;
                 }
                 let mut t = if matches!(action, Action::ShareCopy) {
                     ctx.copy_text(shared.to_code());
-                    format!(
+                    tr!(
                         "Se copió el código del perfil ({} addons). Pégalo en un chat; tu amigo lo importa en Compartir → Importar.",
+                        "The profile code was copied ({} addons). Paste it in a chat; your friend imports it in Share → Import.",
                         shared.addons.len()
                     )
                 } else {
                     let Some(path) = rfd::FileDialog::new()
-                        .set_title("Guardar perfil para compartir")
-                        .add_filter("Perfil compartido", &["json"])
+                        .set_title(t!("Guardar perfil para compartir", "Save profile to share"))
+                        .add_filter(t!("Perfil compartido", "Shared profile"), &["json"])
                         .set_file_name(format!("{}.l4d2mm.json", self.profile_name))
                         .save_file()
                     else {
@@ -835,35 +900,54 @@ impl App {
                     };
                     match std::fs::write(&path, shared.to_json()) {
                         Ok(()) => {
-                            format!("Se guardó el perfil ({} addons) en {}.", shared.addons.len(), path.display())
+                            tr!(
+                                "Se guardó el perfil ({} addons) en {}.",
+                                "The profile ({} addons) was saved to {}.",
+                                shared.addons.len(),
+                                path.display()
+                            )
                         }
                         Err(e) => {
-                            self.notice(Kind::Error, format!("No se pudo guardar: {e}"));
+                            self.notice(Kind::Error, tr!("No se pudo guardar: {e}", "Couldn't save: {e}"));
                             return;
                         }
                     }
                 };
                 if !skipped.is_empty() {
-                    t.push_str(&format!(" No van {} que no son del Workshop: {}.", skipped.len(), skipped.join(", ")));
+                    t.push_str(&tr!(
+                        " No van {} que no son del Workshop: {}.",
+                        " {} that aren't from the Workshop are left out: {}.",
+                        skipped.len(),
+                        skipped.join(", ")
+                    ));
                 }
                 self.notice(Kind::Info, t);
             }
             Action::CreateFromShared(name, p, failed) => {
                 let path = Profile::path_for(&name);
                 if path.exists() {
-                    self.notice(Kind::Error, format!("Ya existe un perfil llamado {name}"));
+                    self.notice(
+                        Kind::Error,
+                        tr!("Ya existe un perfil llamado {name}", "A profile named {name} already exists"),
+                    );
                     return;
                 }
                 let n = p.addons.len();
                 match p.save(&path) {
                     Ok(()) => {
                         self.switch_profile(&name, ctx);
-                        self.notice(Kind::Info, format!("Perfil «{name}» creado con {n} addons."));
+                        self.notice(
+                            Kind::Info,
+                            tr!("Perfil «{name}» creado con {n} addons.", "Profile “{name}” created with {n} addons."),
+                        );
                         for f in failed {
-                            self.notice(Kind::Error, format!("No se pudo agregar {f}"));
+                            self.notice(Kind::Error, tr!("No se pudo agregar {f}", "Couldn't add {f}"));
                         }
                     }
-                    Err(e) => self.notice(Kind::Error, format!("No se pudo crear el perfil: {e}")),
+                    Err(e) => self.notice(
+                        Kind::Error,
+                        tr!("No se pudo crear el perfil: {e}", "Couldn't create the profile: {e}"),
+                    ),
                 }
             }
             Action::Preview(path) => {
@@ -922,16 +1006,20 @@ impl App {
                     .collect();
                 match l4d2mm_core::addonlist::disable(&g, &files) {
                     Ok(r) => {
-                        let mut t = format!(
+                        let mut t = tr!(
                             "Se desactivaron {} addons en el menú Complementos del juego (ahora solo se cargan desde el pak01).",
+                            "{} addons were disabled in the game's Add-ons menu (now they only load from the pak01).",
                             r.changed.len()
                         );
                         if let Some(b) = r.backup_created {
-                            t.push_str(&format!(" Copia de seguridad: {}", b.display()));
+                            t.push_str(&tr!(" Copia de seguridad: {}", " Backup: {}", b.display()));
                         }
                         self.notice(Kind::Info, t);
                     }
-                    Err(e) => self.notice(Kind::Error, format!("No se pudo cambiar addonlist.txt: {e}")),
+                    Err(e) => self.notice(
+                        Kind::Error,
+                        tr!("No se pudo cambiar addonlist.txt: {e}", "Couldn't change addonlist.txt: {e}"),
+                    ),
                 }
                 self.refresh_game(ctx);
             }
@@ -941,7 +1029,11 @@ impl App {
                 let r = self.profile.remove(i);
                 self.notice(
                     Kind::Info,
-                    format!("Se quitó {} de la lista (el .vpk no se borró). Ctrl+Z para deshacer.", r.display_name()),
+                    tr!(
+                        "Se quitó {} de la lista (el .vpk no se borró). Ctrl+Z para deshacer.",
+                        "{} was removed from the list (the .vpk was not deleted). Ctrl+Z to undo.",
+                        r.display_name()
+                    ),
                 );
                 if self.selected.as_deref() == Some(r.id.as_str()) {
                     self.selected = None;
@@ -961,7 +1053,10 @@ impl App {
                 let n = before - self.profile.addons.len();
                 self.notice(
                     Kind::Info,
-                    format!("Se quitaron {n} addons de la lista (los .vpk no se borraron). Ctrl+Z para deshacer."),
+                    tr!(
+                        "Se quitaron {n} addons de la lista (los .vpk no se borraron). Ctrl+Z para deshacer.",
+                        "{n} addons were removed from the list (the .vpk files were not deleted). Ctrl+Z to undo."
+                    ),
                 );
                 self.prune_selection();
             }
@@ -1010,8 +1105,9 @@ impl App {
                 }
             }
             Action::Export => {
-                if let Some(dest) =
-                    rfd::FileDialog::new().set_title("Elige una carpeta VACÍA para exportar").pick_folder()
+                if let Some(dest) = rfd::FileDialog::new()
+                    .set_title(t!("Elige una carpeta VACÍA para exportar", "Choose an EMPTY folder to export to"))
+                    .pick_folder()
                 {
                     self.job = Some(Job::export(ctx, self.profile.clone(), dest));
                 }
@@ -1020,7 +1116,10 @@ impl App {
             Action::CreateProfile(name, copy) => {
                 let path = Profile::path_for(&name);
                 if path.exists() {
-                    self.notice(Kind::Error, format!("Ya existe un perfil llamado {name}"));
+                    self.notice(
+                        Kind::Error,
+                        tr!("Ya existe un perfil llamado {name}", "A profile named {name} already exists"),
+                    );
                     return;
                 }
                 let mut p = if copy { self.profile.clone() } else { Profile::default() };
@@ -1029,7 +1128,10 @@ impl App {
                 }
                 match p.save(&path) {
                     Ok(()) => self.switch_profile(&name, ctx),
-                    Err(e) => self.notice(Kind::Error, format!("No se pudo crear el perfil: {e}")),
+                    Err(e) => self.notice(
+                        Kind::Error,
+                        tr!("No se pudo crear el perfil: {e}", "Couldn't create the profile: {e}"),
+                    ),
                 }
             }
             Action::DeleteProfile => {
@@ -1039,26 +1141,29 @@ impl App {
                         Ok(()) => {
                             self.saved = self.profile.clone(); // no volver a guardarlo
                             self.switch_profile(MAIN_PROFILE, ctx);
-                            self.notice(Kind::Info, format!("Perfil {old} borrado."));
+                            self.notice(Kind::Info, tr!("Perfil {old} borrado.", "Profile {old} deleted."));
                         }
-                        Err(e) => self.notice(Kind::Error, format!("No se pudo borrar el perfil: {e}")),
+                        Err(e) => self.notice(
+                            Kind::Error,
+                            tr!("No se pudo borrar el perfil: {e}", "Couldn't delete the profile: {e}"),
+                        ),
                     }
                 }
             }
             Action::SetAll(on) => self.profile.addons.iter_mut().for_each(|r| r.enabled = on),
             Action::Reveal(path) => {
                 if let Err(e) = sys::reveal(&path) {
-                    self.notice(Kind::Error, format!("No se pudo abrir la carpeta: {e}"));
+                    self.notice(Kind::Error, tr!("No se pudo abrir la carpeta: {e}", "Couldn't open the folder: {e}"));
                 }
             }
             Action::OpenDir(dir) => {
                 if let Err(e) = sys::open_dir(&dir) {
-                    self.notice(Kind::Error, format!("No se pudo abrir la carpeta: {e}"));
+                    self.notice(Kind::Error, tr!("No se pudo abrir la carpeta: {e}", "Couldn't open the folder: {e}"));
                 }
             }
             Action::OpenUrl(url) => {
                 if let Err(e) = sys::open_url(&url) {
-                    self.notice(Kind::Error, format!("No se pudo abrir {url}: {e}"));
+                    self.notice(Kind::Error, tr!("No se pudo abrir {url}: {e}", "Couldn't open {url}: {e}"));
                 }
             }
             Action::SetGameRoot(root) => {
@@ -1128,11 +1233,15 @@ impl eframe::App for App {
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     let n = self.analysis.as_ref().map_or(0, |a| a.conflicts);
-                    let conflicts = if n > 0 { format!("Conflictos ({n})") } else { "Conflictos".into() };
+                    let conflicts = if n > 0 {
+                        tr!("Conflictos ({n})", "Conflicts ({n})")
+                    } else {
+                        t!("Conflictos", "Conflicts").into()
+                    };
                     for (tab, label) in [
                         (RightTab::Conflicts, conflicts),
-                        (RightTab::Details, "Detalles".into()),
-                        (RightTab::Settings, "Configuración".into()),
+                        (RightTab::Details, t!("Detalles", "Details").into()),
+                        (RightTab::Settings, t!("Configuración", "Settings").into()),
                     ] {
                         if theme::tab(ui, self.right_tab == tab, label).clicked() {
                             self.right_tab = tab;
@@ -1168,7 +1277,7 @@ impl App {
         ui.horizontal(|ui| {
             ui.heading("L4D2MM");
             ui.separator();
-            ui.label("Perfil:");
+            ui.label(t!("Perfil:", "Profile:"));
             egui::ComboBox::from_id_salt("profile").selected_text(&self.profile_name).width(180.0).show_ui(ui, |ui| {
                 for name in Profile::list() {
                     if ui.selectable_label(name == self.profile_name, &name).clicked() && name != self.profile_name {
@@ -1176,45 +1285,62 @@ impl App {
                     }
                 }
             });
-            if ui.button("+ Nuevo").on_hover_text("Crear otro perfil (otra lista de addons)").clicked() {
+            if ui
+                .button(t!("+ Nuevo", "+ New"))
+                .on_hover_text(t!(
+                    "Crear otro perfil (otra lista de addons)",
+                    "Create another profile (another addon list)"
+                ))
+                .clicked()
+            {
                 self.dialog = Dialog::NewProfile { name: String::new(), copy: false };
             }
-            if self.profile_name != MAIN_PROFILE && ui.button("🗑 Borrar perfil").clicked() {
+            if self.profile_name != MAIN_PROFILE && ui.button(t!("🗑 Borrar perfil", "🗑 Delete profile")).clicked()
+            {
                 self.dialog = Dialog::DeleteProfile;
             }
-            ui.menu_button("Compartir", |ui| {
-                ui.label(RichText::new("Solo van los addons del Steam Workshop, nunca rutas de tu PC.").small().weak());
-                if ui.button("📋 Copiar código del perfil").clicked() {
+            ui.menu_button(t!("Compartir", "Share"), |ui| {
+                ui.label(
+                    RichText::new(t!(
+                        "Solo van los addons del Steam Workshop, nunca rutas de tu PC.",
+                        "Only Steam Workshop addons are included, never paths from your PC."
+                    ))
+                    .small()
+                    .weak(),
+                );
+                if ui.button(t!("📋 Copiar código del perfil", "📋 Copy profile code")).clicked() {
                     actions.push(Action::ShareCopy);
                     ui.close();
                 }
-                if ui.button("💾 Guardar como archivo…").clicked() {
+                if ui.button(t!("💾 Guardar como archivo…", "💾 Save as file…")).clicked() {
                     actions.push(Action::ShareSave);
                     ui.close();
                 }
                 ui.separator();
-                if ui.button("📥 Importar perfil de un amigo…").clicked() {
+                if ui.button(t!("📥 Importar perfil de un amigo…", "📥 Import a friend's profile…")).clicked() {
                     self.dialog = Dialog::ImportShared(share::ImportShared::new(String::new()));
                     ui.close();
                 }
             });
             ui.separator();
-            let undo_tip = self.history.undo.last().map_or("Nada que deshacer".to_string(), |(l, _)| {
-                format!("Deshacer: {l} ({})", ui.ctx().format_shortcut(&keys::UNDO))
-            });
+            let undo_tip =
+                self.history.undo.last().map_or(t!("Nada que deshacer", "Nothing to undo").to_string(), |(l, _)| {
+                    tr!("Deshacer: {l} ({})", "Undo: {l} ({})", ui.ctx().format_shortcut(&keys::UNDO))
+                });
             if ui
-                .add_enabled(!self.history.undo.is_empty(), egui::Button::new("Deshacer"))
+                .add_enabled(!self.history.undo.is_empty(), egui::Button::new(t!("Deshacer", "Undo")))
                 .on_hover_text(&undo_tip)
                 .on_disabled_hover_text(&undo_tip)
                 .clicked()
             {
                 actions.push(Action::Undo);
             }
-            let redo_tip = self.history.redo.last().map_or("Nada que rehacer".to_string(), |(l, _)| {
-                format!("Rehacer: {l} ({})", ui.ctx().format_shortcut(&keys::REDO))
-            });
+            let redo_tip =
+                self.history.redo.last().map_or(t!("Nada que rehacer", "Nothing to redo").to_string(), |(l, _)| {
+                    tr!("Rehacer: {l} ({})", "Redo: {l} ({})", ui.ctx().format_shortcut(&keys::REDO))
+                });
             if ui
-                .add_enabled(!self.history.redo.is_empty(), egui::Button::new("Rehacer"))
+                .add_enabled(!self.history.redo.is_empty(), egui::Button::new(t!("Rehacer", "Redo")))
                 .on_hover_text(&redo_tip)
                 .on_disabled_hover_text(&redo_tip)
                 .clicked()
@@ -1224,30 +1350,37 @@ impl App {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if let Some(Ok(Some(v))) = &self.update
                     && ui
-                        .add(theme::primary(&format!("⬆ Nueva versión {}", v.tag)))
-                        .on_hover_text("Abre la página de descarga en GitHub")
+                        .add(theme::primary(&tr!("⬆ Nueva versión {}", "⬆ New version {}", v.tag)))
+                        .on_hover_text(t!("Abre la página de descarga en GitHub", "Opens the download page on GitHub"))
                         .clicked()
                 {
                     actions.push(Action::OpenUrl(v.url.clone()));
                 }
                 let open = self.right_tab == RightTab::Settings;
                 if ui
-                    .add(egui::Button::new("⚙ Configuración").selected(open))
-                    .on_hover_text("Se abre en el panel de la derecha")
+                    .add(egui::Button::new(t!("⚙ Configuración", "⚙ Settings")).selected(open))
+                    .on_hover_text(t!("Se abre en el panel de la derecha", "Opens in the right panel"))
                     .clicked()
                 {
                     self.right_tab = if open { RightTab::Conflicts } else { RightTab::Settings };
                 }
-                ui.menu_button("Atajos de teclado", |ui| {
+                self.language_menu(ui);
+                ui.menu_button(t!("Atajos de teclado", "Keyboard shortcuts"), |ui| {
                     egui::Grid::new("shortcuts").num_columns(2).spacing([16.0, 4.0]).show(ui, |ui| {
-                        for (k, what) in keys::HELP {
-                            ui.label(RichText::new(*k).monospace().strong());
-                            ui.label(*what);
+                        for (k, what) in keys::help() {
+                            ui.label(RichText::new(k).monospace().strong());
+                            ui.label(what);
                             ui.end_row();
                         }
                     });
                     ui.add_space(4.0);
-                    ui.label(RichText::new("Clic derecho en un addon = más opciones").weak());
+                    ui.label(
+                        RichText::new(t!(
+                            "Clic derecho en un addon = más opciones",
+                            "Right-click an addon = more options"
+                        ))
+                        .weak(),
+                    );
                 });
             });
         });
@@ -1268,7 +1401,7 @@ impl App {
                 };
                 ui.label(RichText::new(text).color(color));
             }
-            if ui.button("Cerrar mensajes").clicked() {
+            if ui.button(t!("Cerrar mensajes", "Close messages")).clicked() {
                 self.notices.clear();
             }
         });
@@ -1282,8 +1415,9 @@ impl App {
         };
         let calculating = self.analysis_rx.is_some();
         ui.horizontal(|ui| {
-            ui.label(format!(
+            ui.label(tr!(
                 "{} archivos en el pak ({}) · {} copias idénticas omitidas",
+                "{} files in the pak ({}) · {} identical copies skipped",
                 a.files,
                 human(a.total_size),
                 a.identical
@@ -1293,18 +1427,27 @@ impl App {
             }
         });
         if a.conflicts == 0 {
-            ui.label(RichText::new("✓ No hay conflictos entre los addons activos.").color(theme::OK));
+            ui.label(
+                RichText::new(t!(
+                    "✓ No hay conflictos entre los addons activos.",
+                    "✓ No conflicts between the enabled addons."
+                ))
+                .color(theme::OK),
+            );
         } else {
-            ui.label(format!(
+            ui.label(tr!(
                 "{} archivos los traen varios addons con contenido distinto. Gana el de más arriba en la lista, \
-                 salvo que elijas otro.",
+                 salvo que elijas otro.", "{} files are brought by several addons with different content. The one highest in the list wins, unless you choose another.",
                 a.conflicts
             ));
         }
         if !self.profile.overrides.is_empty()
             && ui
-                .button(format!("↺ Borrar mis {} decisiones", self.profile.overrides.len()))
-                .on_hover_text("Volver a decidir todo solo por el orden de la lista")
+                .button(tr!("↺ Borrar mis {} decisiones", "↺ Clear my {} choices", self.profile.overrides.len()))
+                .on_hover_text(t!(
+                    "Volver a decidir todo solo por el orden de la lista",
+                    "Decide everything again by list order only"
+                ))
                 .clicked()
         {
             actions.push(Action::ClearAllOverrides);
@@ -1312,8 +1455,11 @@ impl App {
         let mut clear_filter = false;
         if let Some(id) = &self.conflict_filter {
             ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("Mostrando solo los de: {}", self.display_name(id))).strong());
-                clear_filter = ui.button("× Ver todos").clicked();
+                ui.label(
+                    RichText::new(tr!("Mostrando solo los de: {}", "Showing only those of: {}", self.display_name(id)))
+                        .strong(),
+                );
+                clear_filter = ui.button(t!("× Ver todos", "× Show all")).clicked();
             });
         }
         ui.separator();
@@ -1327,22 +1473,30 @@ impl App {
             // Avisos.
             for p in &a.mergeable {
                 ui.label(
-                    RichText::new(format!(
-                        "⚠ {p}: archivo combinable; solo se usa el de un addon y el otro puede fallar."
+                    RichText::new(tr!(
+                        "⚠ {p}: archivo combinable; solo se usa el de un addon y el otro puede fallar.",
+                        "⚠ {p}: mergeable file; only one addon's copy is used and the other may break."
                     ))
                     .color(theme::WARN),
                 );
             }
             for g in &a.split_models {
                 ui.label(
-                    RichText::new(format!(
-                        "⚠ El modelo {g} quedó con piezas de addons distintos: puede verse mal o crashear."
+                    RichText::new(tr!(
+                        "⚠ El modelo {g} quedó con piezas de addons distintos: puede verse mal o crashear.",
+                        "⚠ The model {g} ended up with pieces from different addons: it may look wrong or crash."
                     ))
                     .color(theme::WARN),
                 );
             }
             for p in &a.unused_overrides {
-                ui.label(RichText::new(format!("ℹ La decisión para {p} ya no aplica.")).weak());
+                ui.label(
+                    RichText::new(tr!(
+                        "ℹ La decisión para {p} ya no aplica.",
+                        "ℹ The choice for {p} no longer applies."
+                    ))
+                    .weak(),
+                );
             }
 
             let filter = self.conflict_filter.clone();
@@ -1354,8 +1508,9 @@ impl App {
                     continue;
                 }
                 let losers: Vec<String> = g.losers.iter().map(|l| self.display_name(l)).collect();
-                let header = format!(
+                let header = tr!(
                     "{} archivos: gana {}  —  pierde {}",
+                    "{} files: {} wins  —  {} loses",
                     g.files.len(),
                     self.display_name(&g.winner),
                     losers.join(", ")
@@ -1364,7 +1519,12 @@ impl App {
                     ui.horizontal_wrapped(|ui| {
                         for l in &g.losers {
                             if ui
-                                .button(format!("Que gane {} en estos {}", self.display_name(l), g.files.len()))
+                                .button(tr!(
+                                    "Que gane {} en estos {}",
+                                    "Let {} win in these {}",
+                                    self.display_name(l),
+                                    g.files.len()
+                                ))
                                 .clicked()
                             {
                                 for f in &g.files {
@@ -1387,7 +1547,11 @@ impl App {
                                         }
                                     }
                                 });
-                            if f.by_override && ui.add(theme::icon("↺")).on_hover_text("Quitar mi decisión").clicked()
+                            if f.by_override
+                                && ui
+                                    .add(theme::icon("↺"))
+                                    .on_hover_text(t!("Quitar mi decisión", "Remove my choice"))
+                                    .clicked()
                             {
                                 actions.push(Action::ClearOverride(f.path.clone()));
                             }
@@ -1395,7 +1559,7 @@ impl App {
                         });
                     }
                     if g.files.len() > MAX_ROWS {
-                        ui.label(RichText::new(format!("… y {} más", g.files.len() - MAX_ROWS)).weak());
+                        ui.label(RichText::new(tr!("… y {} más", "… and {} more", g.files.len() - MAX_ROWS)).weak());
                     }
                 });
             }
@@ -1412,7 +1576,7 @@ impl App {
                 ui.strong(&job.title);
                 let frac = if total > 0 { done as f32 / total as f32 } else { 0.0 };
                 ui.add(egui::ProgressBar::new(frac).text(format!("{done} / {total}")).desired_width(260.0));
-                if job.cancellable && ui.button("Cancelar").clicked() {
+                if job.cancellable && ui.button(t!("Cancelar", "Cancel")).clicked() {
                     job.cancel.store(true, Ordering::Relaxed);
                 }
             });
@@ -1432,10 +1596,13 @@ impl App {
             if s.pak_present && !s.gameinfo_line {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("⚠ Falta la línea en gameinfo.txt (¿Steam verificó o actualizó el juego?).")
-                            .color(theme::WARN),
+                        RichText::new(t!(
+                            "⚠ Falta la línea en gameinfo.txt (¿Steam verificó o actualizó el juego?).",
+                            "⚠ The line in gameinfo.txt is missing (did Steam verify or update the game?)."
+                        ))
+                        .color(theme::WARN),
                     );
-                    if ui.add_enabled(!busy && !running, egui::Button::new("Re-aplicar")).clicked() {
+                    if ui.add_enabled(!busy && !running, egui::Button::new(t!("Re-aplicar", "Re-apply"))).clicked() {
                         actions.push(Action::Apply);
                     }
                 });
@@ -1444,19 +1611,18 @@ impl App {
                 let names: Vec<String> = s.double_loaded.iter().map(|id| self.display_name(id)).collect();
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
-                        RichText::new(format!(
-                            "⚠ Siguen activos en el menú Complementos del juego y se cargarían dos veces: {}.",
+                        RichText::new(tr!("⚠ Siguen activos en el menú Complementos del juego y se cargarían dos veces: {}.", "⚠ Still enabled in the game's Add-ons menu and would load twice: {}.",
                             names.join(", ")
                         ))
                         .color(theme::WARN),
                     );
                     if ui
-                        .add_enabled(!busy && !running, egui::Button::new("Desactivarlos en el juego"))
+                        .add_enabled(!busy && !running, egui::Button::new(t!("Desactivarlos en el juego", "Disable them in the game")))
                         .on_hover_text(
-                            "Los apaga en addonlist.txt (el menú Complementos) para que solo se carguen desde el pak01. \
-                             Se guarda una copia de seguridad la primera vez, y al Restaurar vanilla se vuelven a activar.",
+                            t!("Los apaga en addonlist.txt (el menú Complementos) para que solo se carguen desde el pak01. \
+                             Se guarda una copia de seguridad la primera vez, y al Restaurar vanilla se vuelven a activar.", "Turns them off in addonlist.txt (the Add-ons menu) so they only load from the pak01. A backup is saved the first time, and Restore vanilla turns them back on."),
                         )
-                        .on_disabled_hover_text("Cierra Left 4 Dead 2 primero")
+                        .on_disabled_hover_text(t!("Cierra Left 4 Dead 2 primero", "Close Left 4 Dead 2 first"))
                         .clicked()
                     {
                         actions.push(Action::DisableInGame);
@@ -1469,11 +1635,14 @@ impl App {
                 && self.analysis_rx.is_none()
             {
                 if s.applied.as_deref() == Some(a.fingerprint.as_str()) {
-                    ui.label(RichText::new("✓ El juego tiene esta lista aplicada.").color(theme::OK));
+                    ui.label(
+                        RichText::new(t!("✓ El juego tiene esta lista aplicada.", "✓ The game has this list applied."))
+                            .color(theme::OK),
+                    );
                 } else if s.pak_present {
                     ui.label(
                         RichText::new(
-                            "● Hay cambios sin aplicar (o algún addon se actualizó): pulsa Aplicar al juego para que el juego los use.",
+                            t!("● Hay cambios sin aplicar (o algún addon se actualizó): pulsa Aplicar al juego para que el juego los use.", "● There are unapplied changes (or an addon was updated): press Apply to game so the game uses them."),
                         )
                         .color(theme::WARN),
                     );
@@ -1481,9 +1650,10 @@ impl App {
             }
             if !s.pak_present && active > 0 {
                 ui.label(
-                    RichText::new(
+                    RichText::new(t!(
                         "Aún no has aplicado nada al juego. Cuando tu lista esté lista, pulsa Aplicar al juego.",
-                    )
+                        "You haven't applied anything to the game yet. When your list is ready, press Apply to game."
+                    ))
                     .weak(),
                 );
             }
@@ -1492,26 +1662,36 @@ impl App {
         let mut open_restore = false;
         ui.horizontal(|ui| {
             let can_apply = self.can_apply();
-            let apply_btn = theme::primary("Aplicar al juego").min_size(egui::vec2(200.0, 40.0));
+            let apply_btn = theme::primary(t!("Aplicar al juego", "Apply to game")).min_size(egui::vec2(200.0, 40.0));
             let mut resp = ui.add_enabled(can_apply, apply_btn);
             resp = if running {
-                resp.on_disabled_hover_text("Cierra Left 4 Dead 2 primero")
+                resp.on_disabled_hover_text(t!("Cierra Left 4 Dead 2 primero", "Close Left 4 Dead 2 first"))
             } else if active == 0 {
-                resp.on_disabled_hover_text("Activa al menos un addon")
+                resp.on_disabled_hover_text(t!("Activa al menos un addon", "Enable at least one addon"))
             } else if broken_active {
-                resp.on_disabled_hover_text(
+                resp.on_disabled_hover_text(t!(
                     "Hay addons activos que no se pueden abrir (en rojo): desactívalos o quítalos",
-                )
+                    "Some enabled addons can't be opened (in red): disable or remove them"
+                ))
             } else {
-                resp.on_hover_text("Genera el pak01 con los addons activos y lo registra en gameinfo.txt")
+                resp.on_hover_text(t!(
+                    "Genera el pak01 con los addons activos y lo registra en gameinfo.txt",
+                    "Builds the pak01 with the enabled addons and registers it in gameinfo.txt"
+                ))
             };
             if resp.clicked() {
                 actions.push(Action::Apply);
             }
             let can_restore = self.can_restore();
             if ui
-                .add_enabled(can_restore, egui::Button::new("Restaurar vanilla").min_size(egui::vec2(0.0, 40.0)))
-                .on_hover_text("Quita la línea de gameinfo.txt: el juego vuelve a como estaba")
+                .add_enabled(
+                    can_restore,
+                    egui::Button::new(t!("Restaurar vanilla", "Restore vanilla")).min_size(egui::vec2(0.0, 40.0)),
+                )
+                .on_hover_text(t!(
+                    "Quita la línea de gameinfo.txt: el juego vuelve a como estaba",
+                    "Removes the line from gameinfo.txt: the game goes back to how it was"
+                ))
                 .clicked()
             {
                 open_restore = true;
@@ -1519,9 +1699,12 @@ impl App {
             if ui
                 .add_enabled(
                     !busy && active > 0 && !broken_active,
-                    egui::Button::new("Exportar a carpeta…").min_size(egui::vec2(0.0, 40.0)),
+                    egui::Button::new(t!("Exportar a carpeta…", "Export to folder…")).min_size(egui::vec2(0.0, 40.0)),
                 )
-                .on_hover_text("Guarda los archivos fusionados sueltos en una carpeta, para revisarlos")
+                .on_hover_text(t!(
+                    "Guarda los archivos fusionados sueltos en una carpeta, para revisarlos",
+                    "Saves the merged files loose in a folder, to inspect them"
+                ))
                 .clicked()
             {
                 actions.push(Action::Export);
@@ -1532,19 +1715,33 @@ impl App {
                 None => {
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label("Buscando Left 4 Dead 2…");
+                        ui.label(t!("Buscando Left 4 Dead 2…", "Looking for Left 4 Dead 2…"));
                     });
                 }
                 Some(Err(e)) => {
                     ui.label(RichText::new(format!("× {e}")).color(theme::ERROR));
-                    ui.label(RichText::new("Elige la carpeta del juego en ⚙ Configuración.").small());
+                    ui.label(
+                        RichText::new(t!(
+                            "Elige la carpeta del juego en ⚙ Configuración.",
+                            "Choose the game folder in ⚙ Settings."
+                        ))
+                        .small(),
+                    );
                 }
                 Some(Ok(g)) => {
-                    ui.label(RichText::new(format!("Juego: {}", g.root.display())).small());
+                    ui.label(RichText::new(tr!("Juego: {}", "Game: {}", g.root.display())).small());
                     if let Some(s) = status {
                         ui.horizontal(|ui| {
-                            dot(ui, !s.running, if s.running { "L4D2 abierto" } else { "L4D2 cerrado" });
-                            dot(ui, s.gameinfo_line, "línea en gameinfo.txt");
+                            dot(
+                                ui,
+                                !s.running,
+                                if s.running {
+                                    t!("L4D2 abierto", "L4D2 running")
+                                } else {
+                                    t!("L4D2 cerrado", "L4D2 closed")
+                                },
+                            );
+                            dot(ui, s.gameinfo_line, t!("línea en gameinfo.txt", "line in gameinfo.txt"));
                             dot(ui, s.pak_present, &format!("{}/pak01", self.profile.mods_folder));
                         });
                     }
@@ -1566,7 +1763,7 @@ impl App {
         painter.text(
             rect.center(),
             egui::Align2::CENTER_CENTER,
-            "Suelta los .vpk (o carpetas) para agregarlos",
+            t!("Suelta los .vpk (o carpetas) para agregarlos", "Drop the .vpk files (or folders) to add them"),
             egui::FontId::proportional(26.0),
             Color32::WHITE,
         );
@@ -1585,28 +1782,31 @@ impl App {
         match &mut dialog {
             Dialog::None => {}
             Dialog::NewProfile { name, copy } => {
-                window("Nuevo perfil").show(ctx, |ui| {
-                    ui.label("Nombre:");
+                window(t!("Nuevo perfil", "New profile")).show(ctx, |ui| {
+                    ui.label(t!("Nombre:", "Name:"));
                     ui.text_edit_singleline(name);
-                    ui.checkbox(copy, "Copiar la lista del perfil actual");
+                    ui.checkbox(copy, t!("Copiar la lista del perfil actual", "Copy the current profile's list"));
                     let exists = Profile::list().iter().any(|n| n.eq_ignore_ascii_case(name));
                     let valid = profile::is_valid_profile_name(name) && !exists;
                     if !name.is_empty() && !valid {
                         ui.label(
                             RichText::new(if exists {
-                                "Ya existe un perfil con ese nombre."
+                                t!("Ya existe un perfil con ese nombre.", "A profile with that name already exists.")
                             } else {
-                                "Usa letras, números, espacios, '-' o '_'."
+                                t!(
+                                    "Usa letras, números, espacios, '-' o '_'.",
+                                    "Use letters, numbers, spaces, '-' or '_'."
+                                )
                             })
                             .color(theme::ERROR),
                         );
                     }
                     ui.horizontal(|ui| {
-                        if ui.add_enabled(valid, theme::primary("Crear")).clicked() {
+                        if ui.add_enabled(valid, theme::primary(t!("Crear", "Create"))).clicked() {
                             actions.push(Action::CreateProfile(name.clone(), *copy));
                             close = true;
                         }
-                        if ui.button("Cancelar").clicked() {
+                        if ui.button(t!("Cancelar", "Cancel")).clicked() {
                             close = true;
                         }
                     });
@@ -1614,35 +1814,42 @@ impl App {
             }
             Dialog::DeleteProfile => {
                 let name = self.profile_name.clone();
-                window("Borrar perfil").show(ctx, |ui| {
-                    ui.label(format!("¿Borrar el perfil \"{name}\"? Los .vpk y el juego no se tocan."));
+                window(t!("Borrar perfil", "Delete profile")).show(ctx, |ui| {
+                    ui.label(tr!(
+                        "¿Borrar el perfil \"{name}\"? Los .vpk y el juego no se tocan.",
+                        "Delete the profile \"{name}\"? The .vpk files and the game are not touched."
+                    ));
                     ui.horizontal(|ui| {
-                        if ui.add(theme::danger("Borrar")).clicked() {
+                        if ui.add(theme::danger(t!("Borrar", "Delete"))).clicked() {
                             actions.push(Action::DeleteProfile);
                             close = true;
                         }
-                        if ui.button("Cancelar").clicked() {
+                        if ui.button(t!("Cancelar", "Cancel")).clicked() {
                             close = true;
                         }
                     });
                 });
             }
             Dialog::Restore { delete_paks } => {
-                window("Restaurar vanilla").show(ctx, |ui| {
-                    ui.label("Se quita la línea de l4d2mm de gameinfo.txt: el juego deja de cargar el pak01.");
+                window(t!("Restaurar vanilla", "Restore vanilla")).show(ctx, |ui| {
+                    ui.label(t!(
+                        "Se quita la línea de l4d2mm de gameinfo.txt: el juego deja de cargar el pak01.",
+                        "The l4d2mm line is removed from gameinfo.txt: the game stops loading the pak01."
+                    ));
                     let back = self.installed_game().map_or(0, |g| l4d2mm_core::addonlist::disabled_by_us(&g).len());
                     if back > 0 {
-                        ui.label(format!(
-                            "También se vuelven a activar en el menú Complementos los {back} addons que apagó l4d2mm."
+                        ui.label(tr!(
+                            "También se vuelven a activar en el menú Complementos los {back} addons que apagó l4d2mm.",
+                            "The {back} addons that l4d2mm turned off are also re-enabled in the Add-ons menu."
                         ));
                     }
-                    ui.checkbox(delete_paks, "Borrar también el pak01 generado");
+                    ui.checkbox(delete_paks, t!("Borrar también el pak01 generado", "Also delete the generated pak01"));
                     ui.horizontal(|ui| {
-                        if ui.button("Restaurar").clicked() {
+                        if ui.button(t!("Restaurar", "Restore")).clicked() {
                             actions.push(Action::Restore(*delete_paks));
                             close = true;
                         }
-                        if ui.button("Cancelar").clicked() {
+                        if ui.button(t!("Cancelar", "Cancel")).clicked() {
                             close = true;
                         }
                     });
@@ -1748,6 +1955,11 @@ impl App {
         }
         ctx.data_mut(|d| d.insert_temp(done, true));
     }
+}
+
+/// Idioma del sistema: español si Windows está en español; si no, inglés.
+fn system_lang() -> Lang {
+    sys_locale::get_locale().map_or(Lang::Es, |l| Lang::from_code(&l))
 }
 
 #[cfg(test)]
@@ -1972,7 +2184,7 @@ mod tests {
         h.run_steps(2);
         h.get_by_label("Addon c").click_secondary();
         h.run_steps(2);
-        h.get_by_label("⤒ Mover arriba del todo").click();
+        h.get_by_label(t!("⤒ Mover arriba del todo", "⤒ Move to the top")).click();
         h.run_steps(2);
         assert_eq!(order(&h), ["c", "a", "b"]);
     }
@@ -2167,7 +2379,7 @@ mod tests {
         use egui::{Key, Modifiers};
         let mut h = harness(test_app(&["c", "a", "b"]));
         h.run_steps(2);
-        h.get_by_label("Ordenar…").click();
+        h.get_by_label(t!("Ordenar…", "Sort…")).click();
         h.run_steps(2);
         h.get_by_label("    Por nombre (A → Z)").click();
         h.run_steps(2);

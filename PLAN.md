@@ -424,3 +424,11 @@ Steam+X. Arrastrar con la pantalla táctil funciona como ratón.
 ## 6. Para retomar con una IA
 > "Lee `PLAN.md`. Estamos en la Fase N. Implementa la siguiente tarea sin marcar de la fase,
 > con tests, y dime qué prueba tengo que hacer yo en el juego."
+
+**Hecho 2026-12-05 (idioma español / inglés):**
+- [x] `l4d2mm_core::i18n`: `t!("es", "en")` (texto fijo) y `tr!("es {x}", "en {x}")` (como `format!`). Cada texto
+      lleva sus dos idiomas en el mismo lugar: si falta uno, no compila.
+- [x] Traducidos todos los textos de la GUI y los errores del core que ve el usuario (`Error` y `VpkError` ahora
+      tienen `Display` a mano; se quitó `thiserror`). La CLI y el registro (log) siguen en español.
+- [x] Botón 🌐 ES/EN arriba y tarjeta "Idioma · Language" en Configuración. Se guarda en `gui.json`; la primera vez
+      usa el idioma de Windows (español si es español, si no inglés). `L4D2MM_LANG=en` lo fuerza para probar.

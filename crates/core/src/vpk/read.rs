@@ -30,7 +30,10 @@ impl VpkArchive {
         let truncated = |what: &str| VpkError::Truncated(path.to_path_buf(), what.to_string());
 
         if file_len < HEADER_V1 {
-            return Err(truncated("el archivo es más pequeño que la cabecera"));
+            return Err(truncated(crate::t!(
+                "el archivo es más pequeño que la cabecera",
+                "the file is smaller than the header"
+            )));
         }
         let mut header = [0u8; HEADER_V1 as usize];
         file.read_exact(&mut header).map_err(|e| VpkError::io(path, e))?;
@@ -49,7 +52,10 @@ impl VpkArchive {
         // En v2 los 16 bytes extra (tamaños de secciones MD5/firma) no nos hacen falta.
         let data_start = header_size + tree_size;
         if data_start > file_len {
-            return Err(truncated("el índice dice ser más grande que el archivo"));
+            return Err(truncated(crate::t!(
+                "el índice dice ser más grande que el archivo",
+                "the index claims to be larger than the file"
+            )));
         }
 
         file.seek(SeekFrom::Start(header_size)).map_err(|e| VpkError::io(path, e))?;
@@ -62,7 +68,11 @@ impl VpkArchive {
         let embedded_len = file_len - data_start;
         for e in entries.iter().filter(|e| e.is_embedded()) {
             if u64::from(e.offset) + u64::from(e.length) > embedded_len {
-                return Err(truncated(&format!("los datos de {} salen del archivo", e.path)));
+                return Err(truncated(&crate::tr!(
+                    "los datos de {} salen del archivo",
+                    "the data of {} goes past the end of the file",
+                    e.path
+                )));
             }
         }
 
@@ -128,7 +138,10 @@ impl VpkReader<'_> {
                 let p = self.archive.chunk_path(index).ok_or_else(|| {
                     VpkError::BadTree(
                         self.archive.dir_path.clone(),
-                        format!("usa el chunk {index} pero el archivo no se llama *_dir.vpk"),
+                        crate::tr!(
+                            "usa el chunk {index} pero el archivo no se llama *_dir.vpk",
+                            "uses chunk {index} but the file is not named *_dir.vpk"
+                        ),
                     )
                 })?;
                 (p, 0)
@@ -146,7 +159,7 @@ impl VpkReader<'_> {
     /// Copia el contenido completo de `entry` a `out` y devuelve el CRC32 calculado.
     pub fn copy_to<W: Write>(&mut self, entry: &VpkEntry, out: &mut W) -> Result<u32, VpkError> {
         let mut hasher = crc32fast::Hasher::new();
-        let out_err = |e| VpkError::io("(archivo de salida)", e);
+        let out_err = |e| VpkError::io(crate::t!("(archivo de salida)", "(output file)"), e);
 
         out.write_all(&entry.preload).map_err(out_err)?;
         hasher.update(&entry.preload);
@@ -159,7 +172,14 @@ impl VpkReader<'_> {
             };
             let (file, base, available) = self.source(entry.archive_index)?;
             if u64::from(entry.offset) + u64::from(entry.length) > *available {
-                return Err(VpkError::Truncated(chunk_path, format!("los datos de {} salen del archivo", entry.path)));
+                return Err(VpkError::Truncated(
+                    chunk_path,
+                    crate::tr!(
+                        "los datos de {} salen del archivo",
+                        "the data of {} goes past the end of the file",
+                        entry.path
+                    ),
+                ));
             }
             file.seek(SeekFrom::Start(*base + u64::from(entry.offset))).map_err(|e| VpkError::io(&chunk_path, e))?;
 
@@ -211,7 +231,10 @@ fn parse_tree(tree: &[u8]) -> Result<Vec<VpkEntry>, String> {
                 let length = c.u32()?;
                 let term = c.u16()?;
                 if term != TERMINATOR {
-                    return Err(format!("terminador inválido 0x{term:04X} en {name}"));
+                    return Err(crate::tr!(
+                        "terminador inválido 0x{term:04X} en {name}",
+                        "invalid terminator 0x{term:04X} in {name}"
+                    ));
                 }
                 let preload = c.bytes(preload_len as usize)?.to_vec();
                 entries.push(VpkEntry {
@@ -251,8 +274,11 @@ struct Cursor<'a> {
 
 impl<'a> Cursor<'a> {
     fn bytes(&mut self, n: usize) -> Result<&'a [u8], String> {
-        let end =
-            self.pos.checked_add(n).filter(|&e| e <= self.buf.len()).ok_or("el índice termina antes de tiempo")?;
+        let end = self
+            .pos
+            .checked_add(n)
+            .filter(|&e| e <= self.buf.len())
+            .ok_or(crate::t!("el índice termina antes de tiempo", "the index ends too early"))?;
         let s = &self.buf[self.pos..end];
         self.pos = end;
         Ok(s)
@@ -268,7 +294,10 @@ impl<'a> Cursor<'a> {
 
     fn cstr(&mut self) -> Result<String, String> {
         let rest = &self.buf[self.pos..];
-        let len = rest.iter().position(|&b| b == 0).ok_or("texto sin terminar en el índice")?;
+        let len = rest
+            .iter()
+            .position(|&b| b == 0)
+            .ok_or(crate::t!("texto sin terminar en el índice", "unterminated text in the index"))?;
         let s = String::from_utf8_lossy(&rest[..len]).into_owned();
         self.pos += len + 1;
         Ok(s)

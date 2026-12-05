@@ -12,6 +12,7 @@ use l4d2mm_core::merge;
 use l4d2mm_core::profile::{AddOutcome, Profile};
 use l4d2mm_core::steam::GameInstall;
 use l4d2mm_core::vpk::VpkArchive;
+use l4d2mm_core::{t, tr};
 
 /// Ejecuta `f` en otro hilo y devuelve por dónde llegará el resultado.
 pub fn spawn<T: Send + 'static>(ctx: &eframe::egui::Context, f: impl FnOnce() -> T + Send + 'static) -> Receiver<T> {
@@ -97,7 +98,7 @@ pub fn analyze(profile: &Profile, known_thumbs: &[String]) -> Analysis {
     let plan = match merge::plan(&sources, &profile.overrides) {
         Ok(p) => p,
         Err(e) => {
-            out.broken.insert("(fusión)".into(), e.to_string());
+            out.broken.insert(t!("(fusión)", "(merge)").into(), e.to_string());
             return out;
         }
     };
@@ -242,20 +243,20 @@ impl Job {
     }
 
     pub fn add(ctx: &eframe::egui::Context, mut profile: Profile, paths: Vec<PathBuf>) -> Self {
-        Self::start(ctx, "Agregando addons", false, move |report, _| {
+        Self::start(ctx, t!("Agregando addons", "Adding addons"), false, move |report, _| {
             let mut messages = Vec::new();
             let mut files = Vec::new();
             for p in paths {
                 if p.is_dir() {
                     let found = list_vpks(&p);
                     if found.is_empty() {
-                        messages.push(format!("{}: no tiene archivos .vpk", p.display()));
+                        messages.push(tr!("{}: no tiene archivos .vpk", "{}: has no .vpk files", p.display()));
                     }
                     files.extend(found);
                 } else if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("vpk")) {
                     files.push(p);
                 } else {
-                    messages.push(format!("{}: no es un archivo .vpk", p.display()));
+                    messages.push(tr!("{}: no es un archivo .vpk", "{}: is not a .vpk file", p.display()));
                 }
             }
             let total = files.len();
@@ -264,15 +265,17 @@ impl Job {
                 report(i, total, &f.to_string_lossy());
                 match profile.add(f) {
                     Ok(AddOutcome::Added(_)) => added += 1,
-                    Ok(AddOutcome::AlreadyPresent(id)) => messages.push(format!("{id} ya estaba en la lista")),
-                    Err(e) => messages.push(format!("No se pudo agregar {}: {e}", f.display())),
+                    Ok(AddOutcome::AlreadyPresent(id)) => {
+                        messages.push(tr!("{id} ya estaba en la lista", "{id} was already in the list"))
+                    }
+                    Err(e) => messages.push(tr!("No se pudo agregar {}: {e}", "Couldn't add {}: {e}", f.display())),
                 }
             }
             if added > 0 {
                 let text = if added == 1 {
-                    "Se agregó 1 addon.".to_string()
+                    t!("Se agregó 1 addon.", "1 addon was added.").to_string()
                 } else {
-                    format!("Se agregaron {added} addons.")
+                    tr!("Se agregaron {added} addons.", "{added} addons were added.")
                 };
                 messages.insert(0, text);
             }
@@ -281,19 +284,19 @@ impl Job {
     }
 
     pub fn apply(ctx: &eframe::egui::Context, game: GameInstall, profile: Profile) -> Self {
-        Self::start(ctx, "Aplicando al juego", true, move |report, cancel| {
+        Self::start(ctx, t!("Aplicando al juego", "Applying to game"), true, move |report, cancel| {
             JobResult::Applied(apply::apply_with(&game, &profile, report, Some(cancel)).map_err(|e| e.to_string()))
         })
     }
 
     pub fn restore(ctx: &eframe::egui::Context, game: GameInstall, folder: String, delete: bool) -> Self {
-        Self::start(ctx, "Restaurando el juego", false, move |_, _| {
+        Self::start(ctx, t!("Restaurando el juego", "Restoring the game"), false, move |_, _| {
             JobResult::Restored(apply::restore(&game, &folder, delete).map_err(|e| e.to_string()))
         })
     }
 
     pub fn export(ctx: &eframe::egui::Context, profile: Profile, dest: PathBuf) -> Self {
-        Self::start(ctx, "Exportando a carpeta", true, move |report, cancel| {
+        Self::start(ctx, t!("Exportando a carpeta", "Exporting to folder"), true, move |report, cancel| {
             let r = apply::export(&profile, &dest, report, Some(cancel)).map_err(|e| e.to_string());
             JobResult::Exported(r, dest)
         })

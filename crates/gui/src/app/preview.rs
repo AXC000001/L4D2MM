@@ -5,7 +5,7 @@ use std::sync::mpsc::Receiver;
 
 use eframe::egui::{self, RichText};
 use l4d2mm_core::vpk::{VpkArchive, normalize_path};
-use l4d2mm_core::{kv, vtf};
+use l4d2mm_core::{kv, t, tr, vtf};
 
 use crate::{theme, work};
 
@@ -93,9 +93,10 @@ impl Preview {
         }
         let mut close = false;
         ui.horizontal(|ui| {
-            ui.strong("Vista previa");
+            ui.strong(t!("Vista previa", "Preview"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                close = ui.add(theme::icon("×")).on_hover_text("Cerrar la vista previa").clicked();
+                close =
+                    ui.add(theme::icon("×")).on_hover_text(t!("Cerrar la vista previa", "Close the preview")).clicked();
                 ui.add(egui::Label::new(RichText::new(&self.path).monospace().small().weak()).truncate());
             });
         });
@@ -103,7 +104,7 @@ impl Preview {
             State::Loading(_) => {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label("Leyendo…");
+                    ui.label(t!("Leyendo…", "Reading…"));
                 });
             }
             State::Ready(Data::Note(n)) => {
@@ -111,7 +112,13 @@ impl Preview {
             }
             State::Ready(Data::Text { text, truncated }) => {
                 if *truncated {
-                    theme::help(ui, "Es muy largo: solo se muestra el principio.");
+                    theme::help(
+                        ui,
+                        t!(
+                            "Es muy largo: solo se muestra el principio.",
+                            "It's very long: only the beginning is shown."
+                        ),
+                    );
                 }
                 egui::ScrollArea::both().id_salt("preview_text").max_height(420.0).show(ui, |ui| {
                     let mut t = text.as_str();
@@ -168,27 +175,37 @@ fn checkerboard(ui: &egui::Ui, rect: egui::Rect) {
 pub(super) fn load(source: &Path, path: &str) -> Data {
     let archive = match VpkArchive::open(source) {
         Ok(a) => a,
-        Err(e) => return Data::Note(format!("No se pudo abrir el addon: {e}")),
+        Err(e) => return Data::Note(tr!("No se pudo abrir el addon: {e}", "Couldn't open the addon: {e}")),
     };
     let Some(entry) = archive.entries().iter().find(|e| normalize_path(&e.path).is_ok_and(|p| p == path)) else {
-        return Data::Note("El archivo ya no está en el addon.".into());
+        return Data::Note(t!("El archivo ya no está en el addon.", "The file is no longer in the addon.").into());
     };
     let ext = path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
     match ext.as_str() {
-        "wav" | "mp3" | "ogg" => return Data::Note("Es un sonido: aquí no se puede reproducir.".into()),
-        "mdl" | "vvd" | "vtx" | "phy" | "ani" => {
-            return Data::Note("Es parte de un modelo 3D: no tiene vista previa.".into());
+        "wav" | "mp3" | "ogg" => {
+            return Data::Note(
+                t!("Es un sonido: aquí no se puede reproducir.", "It's a sound: it can't be played here.").into(),
+            );
         }
-        "pcf" => return Data::Note("Es un sistema de partículas: no tiene vista previa.".into()),
-        "bsp" | "nav" => return Data::Note("Es un mapa: no tiene vista previa.".into()),
+        "mdl" | "vvd" | "vtx" | "phy" | "ani" => {
+            return Data::Note(
+                t!("Es parte de un modelo 3D: no tiene vista previa.", "It's part of a 3D model: no preview.").into(),
+            );
+        }
+        "pcf" => {
+            return Data::Note(
+                t!("Es un sistema de partículas: no tiene vista previa.", "It's a particle system: no preview.").into(),
+            );
+        }
+        "bsp" | "nav" => return Data::Note(t!("Es un mapa: no tiene vista previa.", "It's a map: no preview.").into()),
         _ => {}
     }
     if entry.size() > MAX_BYTES {
-        return Data::Note("Es demasiado grande para la vista previa.".into());
+        return Data::Note(t!("Es demasiado grande para la vista previa.", "It's too big for the preview.").into());
     }
     let bytes = match archive.reader().read(entry) {
         Ok(b) => b,
-        Err(e) => return Data::Note(format!("No se pudo leer: {e}")),
+        Err(e) => return Data::Note(tr!("No se pudo leer: {e}", "Couldn't read: {e}")),
     };
     if ext == "vtf" {
         return match vtf::decode(&bytes) {
@@ -196,7 +213,7 @@ pub(super) fn load(source: &Path, path: &str) -> Data {
                 image: egui::ColorImage::from_rgba_unmultiplied([img.width as usize, img.height as usize], &img.rgba),
                 info: format!("{}×{} · {}", img.width, img.height, img.format),
             },
-            Err(e) => Data::Note(format!("No se pudo mostrar la textura: {e}")),
+            Err(e) => Data::Note(tr!("No se pudo mostrar la textura: {e}", "Couldn't show the texture: {e}")),
         };
     }
     if IMAGE_EXTS.contains(&ext.as_str()) {
@@ -209,12 +226,12 @@ pub(super) fn load(source: &Path, path: &str) -> Data {
                     info: format!("{w}×{h} · {}", ext.to_uppercase()),
                 }
             }
-            Err(e) => Data::Note(format!("No se pudo mostrar la imagen: {e}")),
+            Err(e) => Data::Note(tr!("No se pudo mostrar la imagen: {e}", "Couldn't show the image: {e}")),
         };
     }
     let looks_text = TEXT_EXTS.contains(&ext.as_str()) || is_probably_text(&bytes);
     if !looks_text {
-        return Data::Note(format!("Archivo .{ext} sin vista previa."));
+        return Data::Note(tr!("Archivo .{ext} sin vista previa.", ".{ext} file without preview."));
     }
     let mut text = kv::decode_text(&bytes);
     let truncated = text.len() > MAX_TEXT;

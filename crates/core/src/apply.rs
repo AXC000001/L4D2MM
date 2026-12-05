@@ -38,8 +38,14 @@ impl LoadedAddons {
         let mut archives = Vec::new();
         let mut excluded = Vec::new();
         for r in profile.addons.iter().filter(|r| r.enabled) {
-            let a = VpkArchive::open(&r.source)
-                .map_err(|e| Error::Other(format!("no se pudo abrir el addon {} ({}): {e}", r.display_name(), r.id)))?;
+            let a = VpkArchive::open(&r.source).map_err(|e| {
+                Error::Other(crate::tr!(
+                    "no se pudo abrir el addon {} ({}): {e}",
+                    "could not open the addon {} ({}): {e}",
+                    r.display_name(),
+                    r.id
+                ))
+            })?;
             ids.push(r.id.clone());
             archives.push(a);
             excluded.push(r.excluded.clone());
@@ -69,8 +75,9 @@ fn check_folder_name(folder: &str) -> Result<()> {
     if ok {
         Ok(())
     } else {
-        Err(Error::Other(format!(
-            "nombre de carpeta inválido {folder:?}: usa letras, números, '_' o '-' y no una carpeta del juego"
+        Err(Error::Other(crate::tr!(
+            "nombre de carpeta inválido {folder:?}: usa letras, números, '_' o '-' y no una carpeta del juego",
+            "invalid folder name {folder:?}: use letters, numbers, '_' or '-', and not a game folder"
         )))
     }
 }
@@ -105,7 +112,9 @@ pub fn apply_with(
     }
     let loaded = LoadedAddons::load(profile)?;
     if loaded.ids.is_empty() {
-        return Err(Error::Other("no hay addons activos en el perfil".into()));
+        return Err(Error::Other(
+            crate::t!("no hay addons activos en el perfil", "there are no enabled addons in the profile").into(),
+        ));
     }
     let plan = loaded.plan(profile)?;
     let sources = loaded.sources();
@@ -150,8 +159,9 @@ pub fn export(
     cancel: Option<&AtomicBool>,
 ) -> Result<ExportReport> {
     if fs::read_dir(dest).is_ok_and(|mut d| d.next().is_some()) {
-        return Err(Error::Other(format!(
+        return Err(Error::Other(crate::tr!(
             "la carpeta {} no está vacía; elige una carpeta vacía o nueva",
+            "the folder {} is not empty; choose an empty or new folder",
             dest.display()
         )));
     }

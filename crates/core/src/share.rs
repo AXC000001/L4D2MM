@@ -104,25 +104,33 @@ impl SharedProfile {
 
     /// Lee un código o el contenido de un archivo compartido.
     pub fn parse(text: &str) -> Result<Self> {
-        let bad = |why: &str| Error::Other(format!("el código no es válido ({why})"));
+        let bad =
+            |why: &str| Error::Other(crate::tr!("el código no es válido ({why})", "the code is not valid ({why})"));
         let t: String = text.chars().filter(|c| !c.is_whitespace()).collect();
         let shared: Self = if let Some(body) = t.strip_prefix(CODE_PREFIX).or_else(|| t.strip_prefix(OLD_PREFIX)) {
-            let packed = b64_decode(body).ok_or_else(|| bad("está cortado o mal copiado"))?;
+            let packed = b64_decode(body)
+                .ok_or_else(|| bad(crate::t!("está cortado o mal copiado", "it is cut off or badly copied")))?;
             let json = miniz_oxide::inflate::decompress_to_vec_with_limit(&packed, 8 * 1024 * 1024)
-                .map_err(|_| bad("está cortado o mal copiado"))?;
-            serde_json::from_slice(&json).map_err(|_| bad("no es un perfil"))?
+                .map_err(|_| bad(crate::t!("está cortado o mal copiado", "it is cut off or badly copied")))?;
+            serde_json::from_slice(&json).map_err(|_| bad(crate::t!("no es un perfil", "it is not a profile")))?
         } else if t.starts_with('{') {
-            serde_json::from_str(text.trim()).map_err(|_| bad("no es un perfil"))?
+            serde_json::from_str(text.trim()).map_err(|_| bad(crate::t!("no es un perfil", "it is not a profile")))?
         } else if t.starts_with("L4D2MM-") || t.starts_with("MML4D2-") {
-            return Err(bad("es de una versión más nueva de la app"));
+            return Err(bad(crate::t!(
+                "es de una versión más nueva de la app",
+                "it comes from a newer version of the app"
+            )));
         } else {
-            return Err(bad("debe empezar con L4D2MM-1."));
+            return Err(bad(crate::t!("debe empezar con L4D2MM-1.", "it must start with L4D2MM-1.")));
         };
         if shared.version > SHARE_VERSION {
-            return Err(bad("es de una versión más nueva de la app"));
+            return Err(bad(crate::t!(
+                "es de una versión más nueva de la app",
+                "it comes from a newer version of the app"
+            )));
         }
         if shared.addons.iter().any(|a| workshop_id(Path::new(&format!("{}.vpk", a.workshop_id))).is_none()) {
-            return Err(bad("trae un ID del Workshop inválido"));
+            return Err(bad(crate::t!("trae un ID del Workshop inválido", "it has an invalid Workshop ID")));
         }
         Ok(shared)
     }

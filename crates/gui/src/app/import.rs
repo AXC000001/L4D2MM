@@ -69,7 +69,7 @@ impl ImportDialog {
         }
         let mut outcome = ImportOutcome::Keep;
         let mut open = true;
-        egui::Window::new("Addons del juego")
+        egui::Window::new(t!("Addons del juego", "Game addons"))
             .open(&mut open)
             .collapsible(false)
             .resizable(true)
@@ -78,18 +78,18 @@ impl ImportDialog {
             .pivot(egui::Align2::CENTER_CENTER)
             .default_pos(ctx.content_rect().center())
             .show(ctx, |ui| {
-                ui.label("Estos addons están en la carpeta del juego (addons y workshop) y aún no están en tu lista. Marca los que quieras agregar:");
+                ui.label(t!("Estos addons están en la carpeta del juego (addons y workshop) y aún no están en tu lista. Marca los que quieras agregar:", "These addons are in the game folder (addons and workshop) and aren't in your list yet. Check the ones you want to add:"));
                 ui.horizontal(|ui| {
                     ui.label("🔍");
                     ui.add(
                         egui::TextEdit::singleline(&mut self.filter)
-                            .hint_text("Buscar por título, autor o ID…")
+                            .hint_text(t!("Buscar por título, autor o ID…", "Search by title, author or ID…"))
                             .desired_width(240.0),
                     );
-                    ui.checkbox(&mut self.only_checked, "Solo marcados");
+                    ui.checkbox(&mut self.only_checked, t!("Solo marcados", "Only checked"));
                     if self.loaded < self.items.len() {
                         ui.spinner();
-                        ui.label(RichText::new(format!("Leyendo {}/{}…", self.loaded, self.items.len())).weak());
+                        ui.label(RichText::new(tr!("Leyendo {}/{}…", "Reading {}/{}…", self.loaded, self.items.len())).weak());
                     }
                 });
 
@@ -98,10 +98,10 @@ impl ImportDialog {
                     .filter(|&i| self.items[i].matches(&filter) && (!self.only_checked || self.items[i].checked))
                     .collect();
                 ui.horizontal(|ui| {
-                    if ui.button(format!("Marcar los {} visibles", visible.len())).clicked() {
+                    if ui.button(tr!("Marcar los {} visibles", "Check the {} visible", visible.len())).clicked() {
                         visible.iter().for_each(|&i| self.items[i].checked = true);
                     }
-                    if ui.button("Desmarcar todo").clicked() {
+                    if ui.button(t!("Desmarcar todo", "Uncheck all")).clicked() {
                         self.items.iter_mut().for_each(|i| i.checked = false);
                     }
                 });
@@ -122,14 +122,14 @@ impl ImportDialog {
                 let chosen: Vec<PathBuf> = self.items.iter().filter(|i| i.checked).map(|i| i.path.clone()).collect();
                 ui.horizontal(|ui| {
                     let label = match chosen.len() {
-                        0 => "Agregar".to_string(),
-                        1 => "Agregar 1 addon".to_string(),
-                        k => format!("Agregar {k} addons"),
+                        0 => t!("Agregar", "Add").to_string(),
+                        1 => t!("Agregar 1 addon", "Add 1 addon").to_string(),
+                        k => tr!("Agregar {k} addons", "Add {k} addons"),
                     };
                     if ui.add_enabled(!chosen.is_empty(), theme::primary(&label)).clicked() {
                         outcome = ImportOutcome::Add(chosen.clone());
                     }
-                    if ui.button("Cancelar").clicked() {
+                    if ui.button(t!("Cancelar", "Cancel")).clicked() {
                         outcome = ImportOutcome::Close;
                     }
                 });
@@ -156,11 +156,19 @@ impl ImportDialog {
                     }
                     ui.add(egui::Label::new(title).selectable(false));
                     let sub = match &item.peek {
-                        None => format!("{} · leyendo…", item.file_label()),
-                        Some(p) if p.error.is_some() => format!("{} · no se puede abrir", item.file_label()),
+                        None => tr!("{} · leyendo…", "{} · reading…", item.file_label()),
+                        Some(p) if p.error.is_some() => {
+                            tr!("{} · no se puede abrir", "{} · can't be opened", item.file_label())
+                        }
                         Some(p) => {
                             let author = p.author.as_deref().map(|a| format!("{a} · ")).unwrap_or_default();
-                            format!("{author}{} · {} archivos · {}", item.file_label(), p.files, human(p.size))
+                            tr!(
+                                "{author}{} · {} archivos · {}",
+                                "{author}{} · {} files · {}",
+                                item.file_label(),
+                                p.files,
+                                human(p.size)
+                            )
                         }
                     };
                     ui.add(egui::Label::new(RichText::new(sub).small().weak()).selectable(false));
@@ -181,12 +189,12 @@ impl ImportDialog {
         }
         let path = self.items[i].path.clone();
         resp.context_menu(|ui| {
-            if ui.button("📂 Abrir carpeta contenedora").clicked() {
+            if ui.button(t!("📂 Abrir carpeta contenedora", "📂 Open containing folder")).clicked() {
                 actions.push(Action::Reveal(path.clone()));
                 ui.close();
             }
             if let Some(id) = sys::workshop_id(&path)
-                && ui.button("🌐 Ver en el Steam Workshop").clicked()
+                && ui.button(t!("🌐 Ver en el Steam Workshop", "🌐 View on the Steam Workshop")).clicked()
             {
                 actions.push(Action::OpenUrl(sys::workshop_url(&id)));
                 ui.close();

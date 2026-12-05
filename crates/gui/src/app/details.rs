@@ -17,7 +17,13 @@ impl App {
         let Some(i) = self.selected.as_deref().and_then(|id| self.pos(id)) else {
             ui.add_space(30.0);
             ui.vertical_centered(|ui| {
-                ui.label(RichText::new("Haz clic en un addon de la lista para ver sus detalles.").weak());
+                ui.label(
+                    RichText::new(t!(
+                        "Haz clic en un addon de la lista para ver sus detalles.",
+                        "Click an addon in the list to see its details."
+                    ))
+                    .weak(),
+                );
             });
             return;
         };
@@ -36,9 +42,9 @@ impl App {
         egui::ScrollArea::vertical().id_salt("details").auto_shrink([false, false]).show(ui, |ui| {
             if self.picked.len() > 1 {
                 ui.label(
-                    RichText::new(format!(
+                    RichText::new(tr!(
                         "Hay {} addons seleccionados; aquí se ve el último que tocaste. \
-                         Usa la barra de la lista para cambiarlos todos.",
+                         Usa la barra de la lista para cambiarlos todos.", "There are {} addons selected; this shows the last one you touched. Use the list bar to change them all.",
                         self.picked.len()
                     ))
                     .small()
@@ -65,20 +71,19 @@ impl App {
             ui.heading(r.display_name());
             let mut by = Vec::new();
             if let Some(a) = &r.author {
-                by.push(format!("por {a}"));
+                by.push(tr!("por {a}", "by {a}"));
             }
             if let Some(v) = details.and_then(|d| d.peek.version.as_ref()) {
-                by.push(format!("versión {v}"));
+                by.push(tr!("versión {v}", "version {v}"));
             }
             if !by.is_empty() {
                 ui.label(RichText::new(by.join(" · ")).weak());
             }
             if let Some(g) = &r.group {
-                ui.label(RichText::new(format!("● Grupo: {g}")).color(list::group_color(g)));
+                ui.label(RichText::new(tr!("● Grupo: {g}", "● Group: {g}")).color(list::group_color(g)));
             }
             ui.label(
-                RichText::new(format!(
-                    "Prioridad #{} · {} · {} archivos · {}",
+                RichText::new(tr!("Prioridad #{} · {} · {} archivos · {}", "Priority #{} · {} · {} files · {}",
                     i + 1,
                     if r.enabled { "activo" } else { "desactivado" },
                     r.files,
@@ -89,11 +94,11 @@ impl App {
 
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
-                let toggle = if r.enabled { "Desactivar" } else { "Activar" };
+                let toggle = if r.enabled { t!("Desactivar", "Disable") } else { t!("Activar", "Enable") };
                 if ui.button(toggle).clicked() {
                     actions.push(Action::Toggle(i, !r.enabled));
                 }
-                if ui.button("📂 Abrir carpeta").clicked() {
+                if ui.button(t!("📂 Abrir carpeta", "📂 Open folder")).clicked() {
                     actions.push(Action::Reveal(r.source.clone()));
                 }
                 if let Some(wid) = sys::workshop_id(&r.source)
@@ -107,24 +112,24 @@ impl App {
 
             // Con quién choca.
             let rivals = self.rivals(&r.id);
-            ui.strong("Conflictos");
+            ui.strong(t!("Conflictos", "Conflicts"));
             if !r.enabled {
-                ui.label(RichText::new("Está desactivado: no entra al pak01.").weak());
+                ui.label(RichText::new(t!("Está desactivado: no entra al pak01.", "It's disabled: it doesn't go into the pak01.")).weak());
             } else if rivals.is_empty() {
-                ui.label(RichText::new("✓ No choca con ningún addon activo.").color(theme::OK));
+                ui.label(RichText::new(t!("✓ No choca con ningún addon activo.", "✓ No conflicts with any enabled addon.")).color(theme::OK));
             } else {
                 for (other, (wins, loses)) in &rivals {
                     let name = self.display_name(other);
                     let mut parts = Vec::new();
                     if *wins > 0 {
-                        parts.push(format!("le gana {wins}"));
+                        parts.push(tr!("le gana {wins}", "beats it in {wins}"));
                     }
                     if *loses > 0 {
-                        parts.push(format!("pierde {loses}"));
+                        parts.push(tr!("pierde {loses}", "loses {loses}"));
                     }
                     ui.label(format!("• {name}: {}", parts.join(", ")));
                 }
-                if ui.button("Ver estos conflictos").clicked() {
+                if ui.button(t!("Ver estos conflictos", "See these conflicts")).clicked() {
                     actions.push(Action::ShowConflictsOf(r.id.clone()));
                 }
             }
@@ -132,7 +137,7 @@ impl App {
             // Descripción del addoninfo.
             if let Some(desc) = details.and_then(|d| d.peek.description.as_ref()) {
                 ui.separator();
-                ui.strong("Descripción");
+                ui.strong(t!("Descripción", "Description"));
                 ui.label(desc);
             }
 
@@ -142,7 +147,7 @@ impl App {
                 None => {
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label("Leyendo archivos…");
+                        ui.label(t!("Leyendo archivos…", "Reading files…"));
                     });
                 }
                 Some(d) => {
@@ -156,14 +161,14 @@ impl App {
                         .collect();
                     let excluded = &r.excluded;
                     let title = if excluded.is_empty() {
-                        format!("Archivos ({})", d.files.len())
+                        tr!("Archivos ({})", "Files ({})", d.files.len())
                     } else {
-                        format!("Archivos ({} · ✂ {} excluidos)", d.files.len(), excluded.len())
+                        tr!("Archivos ({} · ✂ {} excluidos)", "Files ({} · ✂ {} excluded)", d.files.len(), excluded.len())
                     };
                     egui::CollapsingHeader::new(title).id_salt("details_files").show(ui, |ui| {
                         ui.add(
                             egui::TextEdit::singleline(&mut file_filter)
-                                .hint_text("Filtrar archivos… (ej. sound/ o .vtf)")
+                                .hint_text(t!("Filtrar archivos… (ej. sound/ o .vtf)", "Filter files… (e.g. sound/ or .vtf)"))
                                 .desired_width(f32::INFINITY),
                         );
                         let f = file_filter.to_lowercase();
@@ -176,7 +181,7 @@ impl App {
                             if !f.is_empty() {
                                 let out = paths.iter().filter(|p| !excluded.contains(*p)).count();
                                 if ui
-                                    .add_enabled(out > 0, egui::Button::new(format!("✂ Excluir estos {out}")))
+                                    .add_enabled(out > 0, egui::Button::new(tr!("✂ Excluir estos {out}", "✂ Exclude these {out}")))
                                     .clicked()
                                 {
                                     actions.push(Action::SetExcluded(
@@ -187,7 +192,7 @@ impl App {
                                 }
                                 let back = paths.iter().filter(|p| excluded.contains(*p)).count();
                                 if ui
-                                    .add_enabled(back > 0, egui::Button::new(format!("Incluir estos {back}")))
+                                    .add_enabled(back > 0, egui::Button::new(tr!("Incluir estos {back}", "Include these {back}")))
                                     .clicked()
                                 {
                                     actions.push(Action::SetExcluded(
@@ -197,7 +202,7 @@ impl App {
                                     ));
                                 }
                             }
-                            if !excluded.is_empty() && ui.button("Incluir todos").clicked() {
+                            if !excluded.is_empty() && ui.button(t!("Incluir todos", "Include all")).clicked() {
                                 actions.push(Action::SetExcluded(
                                     r.id.clone(),
                                     excluded.iter().cloned().collect(),
@@ -207,9 +212,9 @@ impl App {
                         });
                         theme::help(
                             ui,
-                            "Quita la palomita para que ese archivo NO entre al pak01 (por ejemplo, quedarte con \
+                            t!("Quita la palomita para que ese archivo NO entre al pak01 (por ejemplo, quedarte con \
                              el modelo de un addon pero no con sus sonidos). Las piezas de un modelo \
-                             (.mdl, .vvd, .vtx, .phy) se quitan juntas. ⚠ = otro addon también lo trae.",
+                             (.mdl, .vvd, .vtx, .phy) se quitan juntas. ⚠ = otro addon también lo trae.", "Uncheck a file so it does NOT go into the pak01 (for example, to keep an addon's model but not its sounds). The pieces of a model (.mdl, .vvd, .vtx, .phy) are removed together. ⚠ = another addon also has it."),
                         );
                         egui::ScrollArea::vertical()
                             .id_salt("details_file_list")
@@ -229,7 +234,7 @@ impl App {
                                             actions.push(Action::SetExcluded(r.id.clone(), paths, !keep));
                                         }
                                         if meta {
-                                            cb.on_disabled_hover_text("Datos del addon: nunca entran al pak01");
+                                            cb.on_disabled_hover_text(t!("Datos del addon: nunca entran al pak01", "Addon data: never goes into the pak01"));
                                         }
                                         let mut t = RichText::new(if in_conflict.contains(path.as_str()) {
                                             format!("⚠ {path}")
@@ -248,7 +253,7 @@ impl App {
                                         }
                                         if ui
                                             .add(egui::Label::new(t).truncate().sense(egui::Sense::click()))
-                                            .on_hover_text("Clic: vista previa")
+                                            .on_hover_text(t!("Clic: vista previa", "Click: preview"))
                                             .on_hover_cursor(egui::CursorIcon::PointingHand)
                                             .clicked()
                                         {
@@ -268,7 +273,7 @@ impl App {
                             actions.push(Action::Preview(None));
                         }
                     } else {
-                        theme::help(ui, "Haz clic en un archivo para verlo (texturas, imágenes y textos).");
+                        theme::help(ui, t!("Haz clic en un archivo para verlo (texturas, imágenes y textos).", "Click a file to view it (textures, images and text)."));
                     }
                 }
             }
@@ -334,8 +339,9 @@ fn resize_handle(ui: &mut egui::Ui, height: &mut f32) -> bool {
     if resp.double_clicked() {
         *height = FILES_DEFAULT_H;
     }
-    let resp = resp
-        .on_hover_cursor(egui::CursorIcon::ResizeVertical)
-        .on_hover_text("Arrastra para hacer la lista más alta o más baja · doble clic = tamaño normal");
+    let resp = resp.on_hover_cursor(egui::CursorIcon::ResizeVertical).on_hover_text(t!(
+        "Arrastra para hacer la lista más alta o más baja · doble clic = tamaño normal",
+        "Drag to make the list taller or shorter · double-click = normal size"
+    ));
     resp.drag_stopped() || resp.double_clicked()
 }

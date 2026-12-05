@@ -16,6 +16,7 @@ l4d2mm-core.workspace = true
 rfd = "0.18.0"
 serde.workspace = true
 serde_json.workspace = true
+sys-locale = "0.3"
 ureq = "3"
 
 [dev-dependencies]

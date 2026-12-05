@@ -15,12 +15,25 @@ pub struct GameInstall {
 impl GameInstall {
     /// Busca L4D2 en las bibliotecas de Steam (Windows y Linux).
     pub fn detect() -> Result<Self> {
-        let steam =
-            steamlocate::SteamDir::locate().map_err(|e| Error::GameNotFound(format!("no se encontró Steam ({e})")))?;
+        let steam = steamlocate::SteamDir::locate()
+            .map_err(|e| Error::GameNotFound(crate::tr!("no se encontró Steam ({e})", "Steam was not found ({e})")))?;
         let (app, library) = steam
             .find_app(L4D2_APP_ID)
-            .map_err(|e| Error::GameNotFound(format!("error leyendo las bibliotecas de Steam ({e})")))?
-            .ok_or_else(|| Error::GameNotFound("no está instalado en ninguna biblioteca de Steam".into()))?;
+            .map_err(|e| {
+                Error::GameNotFound(crate::tr!(
+                    "error leyendo las bibliotecas de Steam ({e})",
+                    "error reading the Steam libraries ({e})"
+                ))
+            })?
+            .ok_or_else(|| {
+                Error::GameNotFound(
+                    crate::t!(
+                        "no está instalado en ninguna biblioteca de Steam",
+                        "it is not installed in any Steam library"
+                    )
+                    .into(),
+                )
+            })?;
         Self::from_root(library.resolve_app_dir(&app))
     }
 
@@ -33,8 +46,9 @@ impl GameInstall {
                 return Ok(Self { root });
             }
         }
-        Err(Error::GameNotFound(format!(
+        Err(Error::GameNotFound(crate::tr!(
             "{} no parece una instalación de L4D2 (falta left4dead2/gameinfo.txt)",
+            "{} does not look like an L4D2 install (left4dead2/gameinfo.txt is missing)",
             path.display()
         )))
     }

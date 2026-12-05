@@ -235,7 +235,7 @@ impl<'a> VpkBuilder<'a> {
                             }
                         };
                         if u32::from(index) >= MAX_CHUNKS {
-                            return Err(VpkError::TooLarge("demasiados chunks".into()));
+                            return Err(VpkError::TooLarge(crate::t!("demasiados chunks", "too many chunks").into()));
                         }
                         let fin = out_dir.join(format!("{name}_{index:03}.vpk"));
                         let tmp = tmp_path(&fin);
@@ -256,7 +256,11 @@ impl<'a> VpkBuilder<'a> {
                             if copied != item.size {
                                 return Err(VpkError::Truncated(
                                     disk.clone(),
-                                    "el archivo cambió de tamaño mientras se empaquetaba".into(),
+                                    crate::t!(
+                                        "el archivo cambió de tamaño mientras se empaquetaba",
+                                        "the file changed size while it was being packed"
+                                    )
+                                    .into(),
                                 ));
                             }
                             hw.finish()

@@ -16,26 +16,31 @@ const REFRESH: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::F5
 const ZOOM_RESET: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Num0);
 
 /// Texto de ayuda con todos los atajos.
-pub(super) const HELP: &[(&str, &str)] = &[
-    ("Ctrl+D", "Aplicar al juego"),
-    ("Ctrl+R", "Restaurar vanilla (pide confirmación)"),
-    ("F5", "Volver a leer los addons y el estado del juego"),
-    ("Ctrl+Z", "Deshacer"),
-    ("Ctrl+Y", "Rehacer"),
-    ("Ctrl+F", "Buscar addon"),
-    ("↑ / ↓", "Seleccionar el addon de arriba / abajo"),
-    ("Alt+↑ / Alt+↓", "Subir / bajar lo seleccionado"),
-    ("Espacio", "Activar / desactivar lo seleccionado"),
-    ("Supr", "Quitar lo seleccionado de la lista"),
-    ("Ctrl+clic", "Sumar o quitar un addon de la selección"),
-    ("Mayús+clic, Mayús+↑/↓", "Seleccionar un rango"),
-    ("Ctrl+A", "Seleccionar todos"),
-    ("Esc", "Quitar la selección"),
-    ("Doble clic", "Activar / desactivar un addon"),
-    ("Arrastrar fila", "Cambiar la prioridad"),
-    ("Ctrl + / Ctrl −", "Agrandar / achicar la interfaz"),
-    ("Ctrl+0", "Tamaño Normal de la interfaz (90 %)"),
-];
+pub(super) fn help() -> Vec<(&'static str, &'static str)> {
+    vec![
+        ("Ctrl+D", t!("Aplicar al juego", "Apply to game")),
+        ("Ctrl+R", t!("Restaurar vanilla (pide confirmación)", "Restore vanilla (asks for confirmation)")),
+        ("F5", t!("Volver a leer los addons y el estado del juego", "Reload the addons and the game state")),
+        ("Ctrl+Z", t!("Deshacer", "Undo")),
+        ("Ctrl+Y", t!("Rehacer", "Redo")),
+        ("Ctrl+F", t!("Buscar addon", "Search addon")),
+        ("↑ / ↓", t!("Seleccionar el addon de arriba / abajo", "Select the addon above / below")),
+        ("Alt+↑ / Alt+↓", t!("Subir / bajar lo seleccionado", "Move the selection up / down")),
+        (t!("Espacio", "Space"), t!("Activar / desactivar lo seleccionado", "Enable / disable the selection")),
+        (t!("Supr", "Del"), t!("Quitar lo seleccionado de la lista", "Remove the selection from the list")),
+        (
+            t!("Ctrl+clic", "Ctrl+click"),
+            t!("Sumar o quitar un addon de la selección", "Add or remove an addon from the selection"),
+        ),
+        (t!("Mayús+clic, Mayús+↑/↓", "Shift+click, Shift+↑/↓"), t!("Seleccionar un rango", "Select a range")),
+        ("Ctrl+A", t!("Seleccionar todos", "Select all")),
+        ("Esc", t!("Quitar la selección", "Clear the selection")),
+        (t!("Doble clic", "Double-click"), t!("Activar / desactivar un addon", "Enable / disable an addon")),
+        (t!("Arrastrar fila", "Drag row"), t!("Cambiar la prioridad", "Change the priority")),
+        ("Ctrl + / Ctrl −", t!("Agrandar / achicar la interfaz", "Enlarge / shrink the interface")),
+        ("Ctrl+0", t!("Tamaño Normal de la interfaz (90 %)", "Normal interface size (90 %)")),
+    ]
+}
 
 pub(super) fn search_id() -> egui::Id {
     egui::Id::unique("addon_search")
