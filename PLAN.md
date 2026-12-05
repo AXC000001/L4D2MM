@@ -392,8 +392,8 @@ Pendientes:
 ## 5. Riesgos y avisos para el usuario final
 - Servidores con `sv_consistency` pueden expulsar por modelos/scripts modificados. Sonidos y
   texturas suelen pasar; probar por tipo de mod.
-- Es modificación de contenido, no inyección de código, pero **no se garantiza** nada sobre VAC:
-  se usa bajo propio riesgo.
+- VAC: la app no toca el juego mientras corre (ni memoria ni código), solo arma archivos de contenido como
+  cualquier addon; riesgo prácticamente nulo, pero nadie fuera de Valve puede garantizar sus reglas.
 - La app no debe facilitar mods que den ventaja (paredes transparentes, glows exagerados).
 - Steam puede revertir `gameinfo.txt` en verificaciones o actualizaciones.
 

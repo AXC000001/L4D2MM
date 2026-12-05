@@ -37,10 +37,11 @@ textura o sonido), no siempre gana el que tú quieres. L4D2MM:
 
 ## Antes de usarlo, ten en cuenta
 
-- **Servidores con `sv_consistency`** pueden sacarte si cambias modelos o scripts. Sonidos y texturas
-  normalmente pasan.
-- Solo cambia contenido del juego (como los propios addons), no inyecta código. Aun así **no se garantiza
-  nada respecto a VAC**: úsalo bajo tu propio riesgo.
+- **VAC:** L4D2MM no toca el juego mientras corre (ni su memoria ni su código); solo arma archivos de
+  contenido, como cualquier addon. VAC detecta trampas que se meten en el juego, no addons. Aun así,
+  nadie fuera de Valve puede prometer nada sobre sus reglas.
+- **Servidores con `sv_consistency`** pueden sacarte (no banearte) si cambias modelos o scripts. Sonidos y
+  texturas normalmente pasan.
 - Si Steam verifica o actualiza el juego puede quitar la línea de `gameinfo.txt`. La app lo detecta y te
   ofrece **Re-aplicar**.
 - Antes de desinstalar, usa **Restaurar vanilla**.
