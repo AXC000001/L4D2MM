@@ -15,8 +15,8 @@ pub struct GameInstall {
 impl GameInstall {
     /// Busca L4D2 en las bibliotecas de Steam (Windows y Linux).
     pub fn detect() -> Result<Self> {
-        let steam = steamlocate::SteamDir::locate()
-            .map_err(|e| Error::GameNotFound(format!("no se encontró Steam ({e})")))?;
+        let steam =
+            steamlocate::SteamDir::locate().map_err(|e| Error::GameNotFound(format!("no se encontró Steam ({e})")))?;
         let (app, library) = steam
             .find_app(L4D2_APP_ID)
             .map_err(|e| Error::GameNotFound(format!("error leyendo las bibliotecas de Steam ({e})")))?

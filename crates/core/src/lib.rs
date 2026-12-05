@@ -1,6 +1,7 @@
 //! Núcleo de l4d2mm: lectura/escritura de VPK, fusión de addons y aplicación al juego.
 
 pub mod addon;
+pub mod addonlist;
 pub mod apply;
 pub mod error;
 pub mod gameinfo;

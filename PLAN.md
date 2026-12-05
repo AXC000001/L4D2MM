@@ -305,6 +305,63 @@ usa otra carpeta de perfiles y `L4D2MM_SCREENSHOT=<archivo.png>` guarda una capt
 **Listo cuando:** el flujo completo se hace sin consola.
 
 ### Fase 4 — Pulido
+
+**Hecho 2026-12-04 (calidad de vida en la GUI):**
+- [x] "Del juego": diálogo con foto, título, autor, tamaño, buscador, "solo marcados", clic en la fila para marcar;
+      se va llenando en segundo plano (290 addons sin congelar la ventana).
+- [x] Arrastre en vivo: la fila agarrada flota bajo el ratón, las demás se acomodan al momento, la lista se
+      desplaza sola cerca de los bordes; el perfil solo cambia al soltar.
+- [x] Clic derecho en un addon: abrir carpeta contenedora, ver en el Steam Workshop, copiar ruta,
+      mover arriba/abajo del todo, activar/desactivar, quitar. También en "Del juego".
+- [x] Miniatura grande al pasar el ratón; miniaturas sin deformar. Activar/Desactivar todos. Borrar búsqueda.
+- [x] Configuración explicada: tamaño de parte del pak01 limitado a 32–1024 MB (por defecto 200, botón
+      Restablecer) y botones "Abrir" para la carpeta del juego, de mods y de perfiles.
+- [x] Tests GUI: 6 (arrastres, no cambia hasta soltar, menú de clic derecho).
+
+**Hecho 2026-12-04 (segunda tanda de calidad de vida):**
+- [x] Botón "Desactivarlos en el juego" en el aviso de doble carga: pone "0" en `addonlist.txt`, guarda
+      `addonlist.txt.l4d2mm.bak` la primera vez y se niega si el juego está abierto (`core::addonlist`).
+- [x] Deshacer / Rehacer (Ctrl+Z, Ctrl+Y o Ctrl+Shift+Z; botones arriba): agregar, quitar, mover, arrastrar,
+      activar y decisiones de conflictos. Hasta 100 pasos; se reinicia al cambiar de perfil.
+- [x] Atajos: Ctrl+F buscar, ↑/↓ seleccionar, Alt+↑/↓ mover, Espacio activar, Supr quitar, Esc deseleccionar.
+      Menú "Atajos de teclado" con la lista.
+- [x] Pestaña "Detalles" del addon seleccionado: foto grande, autor/versión, botones, rivales (le gana / pierde),
+      descripción del addoninfo y lista de archivos con filtro (⚠ = en conflicto).
+- [x] Marca "⚠ N" en cada addon con conflictos y casilla "Solo con conflictos"; "Ver estos conflictos" filtra
+      la pestaña Conflictos por ese addon.
+- [x] "Hay cambios sin aplicar": Aplicar guarda la huella del perfil en `custom_mods/l4d2mm_aplicado.txt`
+      y la barra de abajo la compara (también detecta addons actualizados por el Workshop).
+- [x] Se arrastra agarrando cualquier parte de la fila (las rayitas siguen ahí); al agarrar queda seleccionado.
+      Doble clic en la fila = activar/desactivar.
+- [x] Tests: 53 en total (core 13 unitarios + 12 de manage + 9 read + 8 write; GUI 11).
+
+**Hecho 2026-12-04 (tercera tanda):**
+- [x] Fix: con la ventana angosta se cortaban ▲▼✖. Ahora la fila dibuja primero los botones y el ⚠; el título
+      y el texto de abajo se recortan con "…". El texto de ayuda de arriba también se recorta, y los botones
+      de agregar bajan a otra línea si no caben.
+- [x] Selección múltiple: Ctrl+clic, Mayús+clic, Mayús+↑/↓, Ctrl+A. Barra "N seleccionados" con Activar,
+      Desactivar, Grupo, Arriba, Abajo, Quitar. Espacio, Supr, Alt+↑/↓ y el clic derecho actúan sobre todos.
+      Si arrastras uno de los seleccionados, se mueven todos juntos (`Profile::move_block`).
+- [x] Grupos: `AddonRecord.group` (solo organiza la lista, no cambia el pak01). Clic derecho → Grupo
+      (existente, nuevo, sacar, volver a juntar). Chip de color junto al título; clic en el chip = seleccionar
+      el grupo entero (y luego arrastrarlo). El buscador también busca por grupo.
+- [x] Menú "Ordenar…": por nombre, más grandes arriba, activos arriba, con conflictos arriba, por grupo
+      (orden estable; Ctrl+Z deshace).
+- [x] `rustfmt.toml` (líneas de 120) y `cargo fmt` en todo el proyecto. Clippy sin avisos.
+- [x] Tests: 61 en total (core 13 unitarios + 14 de manage + 9 read + 8 write; GUI 17).
+- Descartado por ahora: historial de lo aplicado.
+
+**Hecho 2026-12-04 (estilo visual "Left 4 Dead"):**
+- [x] `crates/gui/src/theme.rs`: todos los colores (negro cálido, rojo sangre de acento, verde/ámbar/rojo
+      de estado) y medidas (botones de 28 px, 3 tamaños de letra 19/14/12, esquinas de 6 px). Piezas:
+      `primary`, `danger`, `icon`, `tab`, `card`, `help`, `row_frame`, `panel_frame`, `bar_frame`.
+- [x] Filas de la lista como tarjetas (la seleccionada con borde rojo); ▲▼× del mismo tamaño.
+- [x] Un solo botón rojo fuerte por pantalla: "Aplicar al juego" (y "Agregar"/"Crear" en sus ventanas).
+- [x] Configuración ya no es ventanita: es una pestaña del panel derecho, con tarjetas por sección.
+- [x] "Addons del juego" se puede mover y cambiar de tamaño, y abre más grande.
+- [x] Iconos que salían como emoji de color (✔ ✖ ➕ ▶ ⏫ ⏬) cambiados por símbolos que toman el color del texto.
+
+Pendientes originales:
 - [ ] Todo el catálogo de errores (3.7).
 - [ ] Aviso de addons duplicados en `addonlist.txt`.
 - [ ] Advertencia de archivos combinables.

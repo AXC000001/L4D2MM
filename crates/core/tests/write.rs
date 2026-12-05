@@ -167,10 +167,7 @@ fn salida_determinista() {
         b.write(&tmp.path().join(out), "pak01", |_, _, _| {}).unwrap();
     }
     for f in ["pak01_dir.vpk", "pak01_000.vpk"] {
-        assert_eq!(
-            fs::read(tmp.path().join("o1").join(f)).unwrap(),
-            fs::read(tmp.path().join("o2").join(f)).unwrap()
-        );
+        assert_eq!(fs::read(tmp.path().join("o1").join(f)).unwrap(), fs::read(tmp.path().join("o2").join(f)).unwrap());
     }
 }
 
@@ -192,10 +189,8 @@ fn reemplaza_set_anterior_completo() {
     b.add_dir(&src, |_| true).unwrap();
     b.write(&out, "pak01", |_, _, _| {}).unwrap();
 
-    let mut names: Vec<_> = fs::read_dir(&out)
-        .unwrap()
-        .map(|e| e.unwrap().file_name().into_string().unwrap())
-        .collect();
+    let mut names: Vec<_> =
+        fs::read_dir(&out).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
     names.sort();
     assert_eq!(names, ["notas.txt", "pak01_000.vpk", "pak01_dir.vpk", "pak02_dir.vpk"]);
 }

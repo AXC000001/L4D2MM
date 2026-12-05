@@ -1,7 +1,7 @@
 //! Perfil: qué addons usa el usuario, en qué orden y qué decisiones tomó en los conflictos.
 //! Se guarda como JSON.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -43,6 +43,12 @@ pub struct AddonRecord {
     pub files: usize,
     #[serde(default)]
     pub size: u64,
+    /// Grupo al que pertenece (solo para organizar la lista; no cambia el pak01).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    /// Rutas internas (normalizadas) de este addon que NO entran al pak01.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub excluded: BTreeSet<String>,
 }
 
 impl AddonRecord {
@@ -83,6 +89,9 @@ pub struct Profile {
     /// Decisiones manuales: ruta interna → id del addon que gana.
     #[serde(default)]
     pub overrides: BTreeMap<String, String>,
+    /// Grupos plegados en la lista (solo visual).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub collapsed: BTreeSet<String>,
 }
 
 impl Default for Profile {
@@ -94,6 +103,7 @@ impl Default for Profile {
             chunk_mb: None,
             addons: Vec::new(),
             overrides: BTreeMap::new(),
+            collapsed: BTreeSet::new(),
         }
     }
 }
@@ -112,10 +122,7 @@ impl Profile {
         if let Some(dir) = std::env::var_os("L4D2MM_CONFIG_DIR").filter(|d| !d.is_empty()) {
             return PathBuf::from(dir).join("profile.json");
         }
-        dirs::config_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("l4d2mm")
-            .join("profile.json")
+        dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("l4d2mm").join("profile.json")
     }
 
     /// Carpeta de los perfiles extra: `<config>/l4d2mm/profiles/`.
@@ -125,11 +132,7 @@ impl Profile {
 
     /// Ruta del perfil `name`. El perfil principal es [`MAIN_PROFILE`] (el mismo que usa la CLI).
     pub fn path_for(name: &str) -> PathBuf {
-        if name == MAIN_PROFILE {
-            Self::default_path()
-        } else {
-            Self::profiles_dir().join(format!("{name}.json"))
-        }
+        if name == MAIN_PROFILE { Self::default_path() } else { Self::profiles_dir().join(format!("{name}.json")) }
     }
 
     /// Nombres de los perfiles guardados; el principal siempre va primero.
@@ -152,10 +155,9 @@ impl Profile {
     /// Carga el perfil; si el archivo no existe devuelve uno vacío.
     pub fn load(path: &Path) -> Result<Self> {
         match fs::read(path) {
-            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|source| Error::Profile {
-                path: path.to_path_buf(),
-                source,
-            }),
+            Ok(bytes) => {
+                serde_json::from_slice(&bytes).map_err(|source| Error::Profile { path: path.to_path_buf(), source })
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
             Err(e) => Err(Error::io(path, e)),
         }
@@ -176,20 +178,15 @@ impl Profile {
     /// Agrega un `.vpk` al final de la lista (prioridad más baja). Valida que se pueda abrir.
     pub fn add(&mut self, source: &Path) -> Result<AddOutcome> {
         let canonical = fs::canonicalize(source).unwrap_or_else(|_| source.to_path_buf());
-        if let Some(r) = self
-            .addons
-            .iter()
-            .find(|r| fs::canonicalize(&r.source).unwrap_or_else(|_| r.source.clone()) == canonical)
+        if let Some(r) =
+            self.addons.iter().find(|r| fs::canonicalize(&r.source).unwrap_or_else(|_| r.source.clone()) == canonical)
         {
             return Ok(AddOutcome::AlreadyPresent(r.id.clone()));
         }
 
         let archive = VpkArchive::open(&canonical)?;
         let info = AddonInfo::from_archive(&archive);
-        let stem = canonical
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "addon".into());
+        let stem = canonical.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "addon".into());
         let mut id = stem.clone();
         let mut n = 2;
         while self.addons.iter().any(|r| r.id == id) {
@@ -205,6 +202,8 @@ impl Profile {
             enabled: true,
             files: archive.entries().len(),
             size: archive.total_size(),
+            group: None,
+            excluded: BTreeSet::new(),
         });
         Ok(AddOutcome::Added(id))
     }
@@ -214,10 +213,7 @@ impl Profile {
         if let Some(i) = self.addons.iter().position(|r| r.id.eq_ignore_ascii_case(key)) {
             return Some(i);
         }
-        key.parse::<usize>()
-            .ok()
-            .filter(|&n| n >= 1 && n <= self.addons.len())
-            .map(|n| n - 1)
+        key.parse::<usize>().ok().filter(|&n| n >= 1 && n <= self.addons.len()).map(|n| n - 1)
     }
 
     /// Quita un addon y las decisiones que lo favorecían.
@@ -234,6 +230,37 @@ impl Profile {
         self.addons.insert(to, r);
     }
 
+    /// Mueve juntos los addons `ids` (en su orden actual) para que el primero quede en la
+    /// posición `to` de la lista final. Los demás conservan su orden.
+    pub fn move_block(&mut self, ids: &[String], to: usize) {
+        let (block, rest): (Vec<AddonRecord>, Vec<AddonRecord>) =
+            std::mem::take(&mut self.addons).into_iter().partition(|r| ids.contains(&r.id));
+        let to = to.min(rest.len());
+        let mut rest = rest;
+        rest.splice(to..to, block);
+        self.addons = rest;
+    }
+
+    /// Junta los addons del grupo `group` justo después del primero de ellos.
+    pub fn join_group(&mut self, group: &str) {
+        let ids: Vec<String> =
+            self.addons.iter().filter(|r| r.group.as_deref() == Some(group)).map(|r| r.id.clone()).collect();
+        if let Some(first) = self.addons.iter().position(|r| r.group.as_deref() == Some(group)) {
+            self.move_block(&ids, first);
+        }
+    }
+
+    /// Nombres de los grupos usados, sin repetir y en orden de la lista.
+    pub fn groups(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for g in self.addons.iter().filter_map(|r| r.group.as_ref()) {
+            if !out.contains(g) {
+                out.push(g.clone());
+            }
+        }
+        out
+    }
+
     /// Fija qué addon gana una ruta en conflicto.
     pub fn set_override(&mut self, path: &str, addon_id: &str) -> Result<String> {
         let key = normalize_path(path)?;
@@ -245,9 +272,38 @@ impl Profile {
         normalize_path(path).is_ok_and(|k| self.overrides.remove(&k).is_some())
     }
 
+    /// Huella de todo lo que cambia el pak01: addons activos (con tamaño y fecha de su archivo),
+    /// orden, decisiones, carpeta y tamaño de chunk. Si no coincide con la del último Aplicar,
+    /// hay cambios sin aplicar (o un addon se actualizó).
+    pub fn fingerprint(&self) -> String {
+        let mut h = crc32fast::Hasher::new();
+        let mut feed = |s: &str| {
+            h.update(s.as_bytes());
+            h.update(&[0]);
+        };
+        feed(&self.mods_folder);
+        feed(&self.chunk_size().to_string());
+        for r in self.addons.iter().filter(|r| r.enabled) {
+            feed(&r.id);
+            feed(&r.source.to_string_lossy());
+            for p in &r.excluded {
+                feed(p);
+            }
+            if let Ok(m) = fs::metadata(&r.source) {
+                feed(&m.len().to_string());
+                if let Ok(t) = m.modified().map(|t| t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default()) {
+                    feed(&t.as_secs().to_string());
+                }
+            }
+        }
+        for (k, v) in &self.overrides {
+            feed(k);
+            feed(v);
+        }
+        format!("{:08x}{:04x}", h.finalize(), self.addons.iter().filter(|r| r.enabled).count())
+    }
+
     pub fn chunk_size(&self) -> u64 {
-        self.chunk_mb
-            .map(|mb| mb * 1024 * 1024)
-            .unwrap_or(crate::vpk::DEFAULT_CHUNK_SIZE)
+        self.chunk_mb.map(|mb| mb * 1024 * 1024).unwrap_or(crate::vpk::DEFAULT_CHUNK_SIZE)
     }
 }

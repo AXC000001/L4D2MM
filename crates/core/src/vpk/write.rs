@@ -64,12 +64,7 @@ impl Default for VpkBuilder<'_> {
 
 impl<'a> VpkBuilder<'a> {
     pub fn new() -> Self {
-        Self {
-            archives: Vec::new(),
-            files: BTreeMap::new(),
-            chunk_size: DEFAULT_CHUNK_SIZE,
-            cancel: None,
-        }
+        Self { archives: Vec::new(), files: BTreeMap::new(), chunk_size: DEFAULT_CHUNK_SIZE, cancel: None }
     }
 
     /// Cambia el tamaño de chunk (mínimo 1 byte; un archivo nunca se parte).
@@ -104,9 +99,7 @@ impl<'a> VpkBuilder<'a> {
             return Ok(false);
         }
         let disk_path = disk_path.into();
-        let size = fs::metadata(&disk_path)
-            .map_err(|e| VpkError::io(&disk_path, e))?
-            .len();
+        let size = fs::metadata(&disk_path).map_err(|e| VpkError::io(&disk_path, e))?.len();
         self.files.insert(key, Item { source: Source::Loose(disk_path), size });
         Ok(true)
     }
@@ -127,10 +120,7 @@ impl<'a> VpkBuilder<'a> {
         };
         self.files.insert(
             key,
-            Item {
-                source: Source::Packed { archive: archive_id, entry: entry_index },
-                size: entry.size(),
-            },
+            Item { source: Source::Packed { archive: archive_id, entry: entry_index }, size: entry.size() },
         );
         Ok(true)
     }
@@ -356,9 +346,7 @@ pub fn remove_set(dir: &Path, name: &str) -> Result<Vec<PathBuf>, VpkError> {
             continue;
         };
         let is_set = rest == "dir.vpk"
-            || rest
-                .strip_suffix(".vpk")
-                .is_some_and(|n| n.len() == 3 && n.bytes().all(|b| b.is_ascii_digit()));
+            || rest.strip_suffix(".vpk").is_some_and(|n| n.len() == 3 && n.bytes().all(|b| b.is_ascii_digit()));
         if is_set {
             let p = item.path();
             fs::remove_file(&p).map_err(|e| VpkError::io(&p, e))?;

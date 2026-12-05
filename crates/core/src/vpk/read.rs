@@ -52,8 +52,7 @@ impl VpkArchive {
             return Err(truncated("el índice dice ser más grande que el archivo"));
         }
 
-        file.seek(SeekFrom::Start(header_size))
-            .map_err(|e| VpkError::io(path, e))?;
+        file.seek(SeekFrom::Start(header_size)).map_err(|e| VpkError::io(path, e))?;
         let mut tree = vec![0u8; tree_size as usize];
         file.read_exact(&mut tree).map_err(|e| VpkError::io(path, e))?;
 
@@ -67,12 +66,7 @@ impl VpkArchive {
             }
         }
 
-        Ok(Self {
-            dir_path: path.to_path_buf(),
-            version,
-            data_start,
-            entries,
-        })
+        Ok(Self { dir_path: path.to_path_buf(), version, data_start, entries })
     }
 
     pub fn path(&self) -> &Path {
@@ -94,12 +88,7 @@ impl VpkArchive {
 
     /// Índices de chunk externos que usa el VPK (vacío si todo es embebido).
     pub fn chunk_indices(&self) -> Vec<u16> {
-        let mut v: Vec<u16> = self
-            .entries
-            .iter()
-            .filter(|e| !e.is_embedded())
-            .map(|e| e.archive_index)
-            .collect();
+        let mut v: Vec<u16> = self.entries.iter().filter(|e| !e.is_embedded()).map(|e| e.archive_index).collect();
         v.sort_unstable();
         v.dedup();
         v
@@ -119,10 +108,7 @@ impl VpkArchive {
 
     /// Lector de datos; mantiene abiertos los archivos que va necesitando.
     pub fn reader(&self) -> VpkReader<'_> {
-        VpkReader {
-            archive: self,
-            files: HashMap::new(),
-        }
+        VpkReader { archive: self, files: HashMap::new() }
     }
 }
 
@@ -173,20 +159,15 @@ impl VpkReader<'_> {
             };
             let (file, base, available) = self.source(entry.archive_index)?;
             if u64::from(entry.offset) + u64::from(entry.length) > *available {
-                return Err(VpkError::Truncated(
-                    chunk_path,
-                    format!("los datos de {} salen del archivo", entry.path),
-                ));
+                return Err(VpkError::Truncated(chunk_path, format!("los datos de {} salen del archivo", entry.path)));
             }
-            file.seek(SeekFrom::Start(*base + u64::from(entry.offset)))
-                .map_err(|e| VpkError::io(&chunk_path, e))?;
+            file.seek(SeekFrom::Start(*base + u64::from(entry.offset))).map_err(|e| VpkError::io(&chunk_path, e))?;
 
             let mut remaining = u64::from(entry.length);
             let mut buf = vec![0u8; 64 * 1024];
             while remaining > 0 {
                 let want = remaining.min(buf.len() as u64) as usize;
-                file.read_exact(&mut buf[..want])
-                    .map_err(|e| VpkError::io(&chunk_path, e))?;
+                file.read_exact(&mut buf[..want]).map_err(|e| VpkError::io(&chunk_path, e))?;
                 hasher.update(&buf[..want]);
                 out.write_all(&buf[..want]).map_err(out_err)?;
                 remaining -= want as u64;
@@ -270,11 +251,8 @@ struct Cursor<'a> {
 
 impl<'a> Cursor<'a> {
     fn bytes(&mut self, n: usize) -> Result<&'a [u8], String> {
-        let end = self
-            .pos
-            .checked_add(n)
-            .filter(|&e| e <= self.buf.len())
-            .ok_or("el índice termina antes de tiempo")?;
+        let end =
+            self.pos.checked_add(n).filter(|&e| e <= self.buf.len()).ok_or("el índice termina antes de tiempo")?;
         let s = &self.buf[self.pos..end];
         self.pos = end;
         Ok(s)
@@ -290,10 +268,7 @@ impl<'a> Cursor<'a> {
 
     fn cstr(&mut self) -> Result<String, String> {
         let rest = &self.buf[self.pos..];
-        let len = rest
-            .iter()
-            .position(|&b| b == 0)
-            .ok_or("texto sin terminar en el índice")?;
+        let len = rest.iter().position(|&b| b == 0).ok_or("texto sin terminar en el índice")?;
         let s = String::from_utf8_lossy(&rest[..len]).into_owned();
         self.pos += len + 1;
         Ok(s)

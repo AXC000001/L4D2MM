@@ -15,32 +15,44 @@ use crate::vpk::{VpkArchive, VpkError, WriteReport, remove_set, safe_relative_pa
 
 /// Nombre del set de VPK que generamos.
 pub const PAK_NAME: &str = "pak01";
+/// Archivo junto al pak01 con la huella del perfil aplicado.
+pub const MARKER_NAME: &str = "l4d2mm_aplicado.txt";
+
+/// Huella guardada en la carpeta de mods por el último Aplicar, si existe.
+pub fn applied_fingerprint(game: &GameInstall, folder: &str) -> Option<String> {
+    let text = fs::read_to_string(game.mods_dir(folder).join(MARKER_NAME)).ok()?;
+    Some(text.trim().to_string()).filter(|s| !s.is_empty())
+}
 
 /// Addons activos del perfil, abiertos y en orden de prioridad.
 pub struct LoadedAddons {
     pub ids: Vec<String>,
     pub archives: Vec<VpkArchive>,
+    /// Archivos excluidos de cada addon.
+    pub excluded: Vec<std::collections::BTreeSet<String>>,
 }
 
 impl LoadedAddons {
     pub fn load(profile: &Profile) -> Result<Self> {
         let mut ids = Vec::new();
         let mut archives = Vec::new();
+        let mut excluded = Vec::new();
         for r in profile.addons.iter().filter(|r| r.enabled) {
-            let a = VpkArchive::open(&r.source).map_err(|e| {
-                Error::Other(format!("no se pudo abrir el addon {} ({}): {e}", r.display_name(), r.id))
-            })?;
+            let a = VpkArchive::open(&r.source)
+                .map_err(|e| Error::Other(format!("no se pudo abrir el addon {} ({}): {e}", r.display_name(), r.id)))?;
             ids.push(r.id.clone());
             archives.push(a);
+            excluded.push(r.excluded.clone());
         }
-        Ok(Self { ids, archives })
+        Ok(Self { ids, archives, excluded })
     }
 
     pub fn sources(&self) -> Vec<Source<'_>> {
         self.ids
             .iter()
             .zip(&self.archives)
-            .map(|(id, archive)| Source { id, archive })
+            .zip(&self.excluded)
+            .map(|((id, a), ex)| Source::new(id, a).excluding(ex))
             .collect()
     }
 
@@ -105,6 +117,17 @@ pub fn apply_with(
     let mods_dir = game.mods_dir(&profile.mods_folder);
     let write = builder.write(&mods_dir, PAK_NAME, on_progress)?;
     let gameinfo = gameinfo::ensure(&game.gameinfo_path(), &profile.mods_folder)?;
+    // Nota con la huella de lo aplicado: así se sabe si hay cambios sin aplicar.
+    let marker = mods_dir.join(MARKER_NAME);
+    fs::write(
+        &marker,
+        format!(
+            "{}
+",
+            profile.fingerprint()
+        ),
+    )
+    .map_err(|e| Error::io(&marker, e))?;
     let double_loaded = enabled_in_game(game, profile);
 
     Ok(ApplyReport { plan, write, gameinfo, mods_dir, double_loaded })
@@ -174,13 +197,12 @@ pub fn restore(game: &GameInstall, folder: &str, delete_paks: bool) -> Result<Re
     if is_game_running() {
         return Err(Error::GameRunning);
     }
-    let mut report = RestoreReport {
-        line_removed: gameinfo::remove(&game.gameinfo_path(), folder)?,
-        ..Default::default()
-    };
+    let mut report =
+        RestoreReport { line_removed: gameinfo::remove(&game.gameinfo_path(), folder)?, ..Default::default() };
     if delete_paks {
         let dir = game.mods_dir(folder);
         report.deleted = remove_set(&dir, PAK_NAME)?;
+        let _ = fs::remove_file(dir.join(MARKER_NAME));
         // Borrar la carpeta solo si quedó vacía.
         let _ = fs::remove_dir(&dir);
     }
@@ -197,22 +219,13 @@ pub fn enabled_in_game(game: &GameInstall, profile: &Profile) -> Vec<String> {
     let on: Vec<String> = pairs
         .iter()
         .filter(|(_, v)| v.trim() == "1")
-        .filter_map(|(k, _)| {
-            k.replace('\\', "/")
-                .rsplit('/')
-                .next()
-                .map(|f| f.to_ascii_lowercase())
-        })
+        .filter_map(|(k, _)| k.replace('\\', "/").rsplit('/').next().map(|f| f.to_ascii_lowercase()))
         .collect();
     profile
         .addons
         .iter()
         .filter(|r| r.enabled)
-        .filter(|r| {
-            r.source
-                .file_name()
-                .is_some_and(|f| on.contains(&f.to_string_lossy().to_ascii_lowercase()))
-        })
+        .filter(|r| r.source.file_name().is_some_and(|f| on.contains(&f.to_string_lossy().to_ascii_lowercase())))
         .map(|r| r.id.clone())
         .collect()
 }
@@ -224,6 +237,8 @@ pub struct Status {
     pub gameinfo_line: bool,
     pub backup_exists: bool,
     pub pak_present: bool,
+    /// Huella del perfil que generó el pak01 actual (ver [`Profile::fingerprint`]).
+    pub applied: Option<String>,
     pub running: bool,
     pub double_loaded: Vec<String>,
 }
@@ -236,6 +251,7 @@ pub fn status(game: &GameInstall, profile: &Profile) -> Result<Status> {
         gameinfo_line: gameinfo::has_line(&String::from_utf8_lossy(&text), &profile.mods_folder),
         backup_exists: gameinfo::backup_path(&gi).exists(),
         pak_present: game.mods_dir(&profile.mods_folder).join(format!("{PAK_NAME}_dir.vpk")).is_file(),
+        applied: applied_fingerprint(game, &profile.mods_folder),
         running: is_game_running(),
         double_loaded: enabled_in_game(game, profile),
     })

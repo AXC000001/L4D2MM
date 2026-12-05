@@ -100,14 +100,9 @@ fn main() -> Result<()> {
         }
         Command::Extract { vpk, out } => {
             let a = open(&vpk)?;
-            let report = extract_all(&a, &out, |_, _, _| {})
-                .with_context(|| format!("no se pudo extraer {}", vpk.display()))?;
-            println!(
-                "Extraídos {} archivos ({}) en {}",
-                report.files,
-                human(report.bytes),
-                out.display()
-            );
+            let report =
+                extract_all(&a, &out, |_, _, _| {}).with_context(|| format!("no se pudo extraer {}", vpk.display()))?;
+            println!("Extraídos {} archivos ({}) en {}", report.files, human(report.bytes), out.display());
             if !report.crc_mismatches.is_empty() {
                 println!("AVISO: {} archivos con CRC32 distinto al índice:", report.crc_mismatches.len());
                 for p in &report.crc_mismatches {
@@ -178,9 +173,5 @@ fn open(vpk: &PathBuf) -> Result<VpkArchive> {
 
 pub(crate) fn human(bytes: u64) -> String {
     const MB: f64 = 1024.0 * 1024.0;
-    if bytes as f64 >= MB {
-        format!("{:.1} MB", bytes as f64 / MB)
-    } else {
-        format!("{:.1} KB", bytes as f64 / 1024.0)
-    }
+    if bytes as f64 >= MB { format!("{:.1} MB", bytes as f64 / MB) } else { format!("{:.1} KB", bytes as f64 / 1024.0) }
 }

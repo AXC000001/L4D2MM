@@ -113,10 +113,7 @@ pub fn pairs(text: &str) -> Vec<(String, String)> {
 
 /// Primer valor de `key` (sin distinguir mayúsculas).
 pub fn get<'a>(pairs: &'a [(String, String)], key: &str) -> Option<&'a str> {
-    pairs
-        .iter()
-        .find(|(k, _)| k.eq_ignore_ascii_case(key))
-        .map(|(_, v)| v.as_str())
+    pairs.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)).map(|(_, v)| v.as_str())
 }
 
 #[cfg(test)]

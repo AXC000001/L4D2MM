@@ -153,7 +153,8 @@ mod tests {
 
     #[test]
     fn reconoce_linea_puesta_a_mano() {
-        let manual = L4D2.replace("\t\t\tGame\t\t\t\tupdate", "\t\t\tGame\t\t\t\tcustom_mods\r\n\t\t\tGame\t\t\t\tupdate");
+        let manual =
+            L4D2.replace("\t\t\tGame\t\t\t\tupdate", "\t\t\tGame\t\t\t\tcustom_mods\r\n\t\t\tGame\t\t\t\tupdate");
         assert!(has_line(&manual, "custom_mods"));
         assert!(with_line(&manual, "custom_mods").unwrap().is_none());
         assert_eq!(without_line(&manual, "custom_mods").unwrap(), L4D2);

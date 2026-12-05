@@ -18,18 +18,16 @@ fn f(path: &'static str, data: &[u8]) -> F {
     F { path, data: data.to_vec(), preload: 0, chunk: None }
 }
 
+/// Árbol del VPK: extensión → carpeta → (nombre, archivo).
+type Tree<'a> = BTreeMap<String, BTreeMap<String, Vec<(String, &'a F)>>>;
+
 /// Construye un VPK. Devuelve los bytes del archivo principal y los de cada chunk.
 fn build(files: &[F], version: u32) -> (Vec<u8>, HashMap<u16, Vec<u8>>) {
-    let mut groups: BTreeMap<String, BTreeMap<String, Vec<(String, &F)>>> = BTreeMap::new();
+    let mut groups: Tree = BTreeMap::new();
     for file in files {
         let (dir, file_name) = file.path.rsplit_once('/').unwrap_or((" ", file.path));
         let (name, ext) = file_name.rsplit_once('.').unwrap_or((file_name, " "));
-        groups
-            .entry(ext.to_string())
-            .or_default()
-            .entry(dir.to_string())
-            .or_default()
-            .push((name.to_string(), file));
+        groups.entry(ext.to_string()).or_default().entry(dir.to_string()).or_default().push((name.to_string(), file));
     }
 
     let mut tree = Vec::new();
@@ -197,10 +195,7 @@ fn rechaza_rutas_peligrosas() {
     assert!(safe_relative_path("../../windows/system32/x.dll").is_err());
     assert!(safe_relative_path("C:/x.txt").is_err());
     assert!(safe_relative_path("/").is_err());
-    assert_eq!(
-        safe_relative_path("materials\\a/b.vmt").unwrap(),
-        Path::new("materials").join("a").join("b.vmt")
-    );
+    assert_eq!(safe_relative_path("materials\\a/b.vmt").unwrap(), Path::new("materials").join("a").join("b.vmt"));
 
     let tmp = tempfile::tempdir().unwrap();
     let path = write_vpk(tmp.path(), "malo.vpk", &[f("../escape.txt", b"x")], 1);

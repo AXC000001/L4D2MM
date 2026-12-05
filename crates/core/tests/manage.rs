@@ -64,7 +64,7 @@ fn content(plan: &merge::MergePlan, sources: &[Source], path: &str) -> Vec<u8> {
 fn plan_prioridad_duplicados_y_avisos() {
     let tmp = tempfile::tempdir().unwrap();
     let (a, b) = two_aks(tmp.path());
-    let sources = [Source { id: "a", archive: &a }, Source { id: "b", archive: &b }];
+    let sources = [Source::new("a", &a), Source::new("b", &b)];
     let plan = merge::plan(&sources, &BTreeMap::new()).unwrap();
 
     // addoninfo.txt nunca entra.
@@ -86,10 +86,25 @@ fn plan_prioridad_duplicados_y_avisos() {
 }
 
 #[test]
+fn archivos_excluidos_no_entran_ni_chocan() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (a, b) = two_aks(tmp.path());
+    // "a" deja fuera su manifest y su sonido: el manifest de "b" entra sin conflicto.
+    let ex: std::collections::BTreeSet<String> =
+        ["particles/particles_manifest.txt", "sound/a.wav"].iter().map(|s| s.to_string()).collect();
+    let sources = [Source::new("a", &a).excluding(&ex), Source::new("b", &b)];
+    let plan = merge::plan(&sources, &BTreeMap::new()).unwrap();
+    assert!(!plan.files.contains_key("sound/a.wav"));
+    assert_eq!(content(&plan, &sources, "particles/particles_manifest.txt"), b"manifest B");
+    assert!(plan.mergeable.is_empty());
+    assert_eq!(plan.conflicts.len(), 3);
+}
+
+#[test]
 fn decision_en_modelo_aplica_a_todo_el_modelo() {
     let tmp = tempfile::tempdir().unwrap();
     let (a, b) = two_aks(tmp.path());
-    let sources = [Source { id: "a", archive: &a }, Source { id: "b", archive: &b }];
+    let sources = [Source::new("a", &a), Source::new("b", &b)];
     let mut ov = BTreeMap::new();
     ov.insert("models/v_models/v_rifle_ak47.mdl".to_string(), "b".to_string());
     ov.insert("sound/no_existe.wav".to_string(), "b".to_string());
@@ -111,7 +126,7 @@ fn modelo_partido_se_avisa() {
     let (a, _) = two_aks(tmp.path());
     // "c" solo trae el .vvd distinto: el modelo queda mdl/vtx de A + vvd de C.
     let c = VpkArchive::open(addon(tmp.path(), "c", &[("models/v_models/v_rifle_ak47.vvd", b"vvd C")])).unwrap();
-    let sources = [Source { id: "c", archive: &c }, Source { id: "a", archive: &a }];
+    let sources = [Source::new("c", &c), Source::new("a", &a)];
     let plan = merge::plan(&sources, &BTreeMap::new()).unwrap();
     assert_eq!(plan.split_models, vec!["models/v_models/v_rifle_ak47".to_string()]);
 }
@@ -276,4 +291,120 @@ fn nombres_de_perfil() {
     assert_eq!(Profile::path_for(MAIN_PROFILE), Profile::default_path());
     assert!(Profile::path_for("Versus").ends_with("profiles/Versus.json"));
     assert_eq!(Profile::list()[0], MAIN_PROFILE);
+}
+
+#[test]
+fn huella_cambia_con_lo_que_afecta_al_pak() {
+    let tmp = tempfile::tempdir().unwrap();
+    two_aks(tmp.path());
+    let mut p = Profile::default();
+    p.add(&tmp.path().join("a_dir.vpk")).unwrap();
+    p.add(&tmp.path().join("b_dir.vpk")).unwrap();
+    let base = p.fingerprint();
+    assert_eq!(base, p.fingerprint(), "estable");
+
+    let mut q = p.clone();
+    q.move_to(1, 0);
+    assert_ne!(q.fingerprint(), base, "orden");
+    let mut q = p.clone();
+    q.addons[1].enabled = false;
+    assert_ne!(q.fingerprint(), base, "activos");
+    let mut q = p.clone();
+    q.set_override("sound/a.wav", "b_dir").unwrap();
+    assert_ne!(q.fingerprint(), base, "decisiones");
+    let mut q = p.clone();
+    q.chunk_mb = Some(100);
+    assert_ne!(q.fingerprint(), base, "chunk");
+    // Un addon desactivado puede cambiar sin afectar.
+    let mut q = p.clone();
+    q.addons[1].enabled = false;
+    let off = q.fingerprint();
+    q.addons[1].title = Some("otro".into());
+    assert_eq!(q.fingerprint(), off);
+}
+
+#[test]
+fn desactivar_en_addonlist_con_backup() {
+    use l4d2mm_core::addonlist;
+    let tmp = tempfile::tempdir().unwrap();
+    let game = fake_game(tmp.path());
+    let list = "\"AddonList\"\n{\n\t\"workshop\\111.vpk\"\t\t\"1\"\n\t\"workshop\\222.vpk\"\t\t\"1\"\n}\n";
+    fs::write(game.addonlist_path(), list).unwrap();
+    let r = addonlist::disable(&game, &["111.vpk".into()]).unwrap();
+    assert_eq!(r.changed, ["workshop\\111.vpk"]);
+    assert_eq!(fs::read_to_string(r.backup_created.unwrap()).unwrap(), list);
+    assert!(fs::read_to_string(game.addonlist_path()).unwrap().contains("\"workshop\\111.vpk\"\t\t\"0\""));
+    // Segunda vez: nada que cambiar, no toca el backup.
+    let r = addonlist::disable(&game, &["111.vpk".into()]).unwrap();
+    assert!(r.changed.is_empty() && r.backup_created.is_none());
+}
+
+#[test]
+fn nota_de_lo_aplicado() {
+    let tmp = tempfile::tempdir().unwrap();
+    let game = fake_game(tmp.path());
+    two_aks(tmp.path());
+    let mut p = Profile::default();
+    p.add(&tmp.path().join("a_dir.vpk")).unwrap();
+    assert_eq!(apply::status(&game, &p).unwrap().applied, None);
+    apply::apply(&game, &p).unwrap();
+    assert_eq!(apply::status(&game, &p).unwrap().applied, Some(p.fingerprint()));
+    p.add(&tmp.path().join("b_dir.vpk")).unwrap();
+    assert_ne!(apply::status(&game, &p).unwrap().applied, Some(p.fingerprint()), "hay cambios sin aplicar");
+    apply::restore(&game, "custom_mods", true).unwrap();
+    assert!(!game.mods_dir("custom_mods").exists(), "la nota también se borra");
+}
+
+fn ids(p: &Profile) -> Vec<&str> {
+    p.addons.iter().map(|r| r.id.as_str()).collect()
+}
+
+fn letters(names: &[&str]) -> Profile {
+    let mut p = Profile::default();
+    for n in names {
+        p.addons.push(l4d2mm_core::profile::AddonRecord {
+            id: n.to_string(),
+            source: PathBuf::from(format!("{n}.vpk")),
+            title: None,
+            author: None,
+            enabled: true,
+            files: 0,
+            size: 0,
+            group: None,
+            excluded: Default::default(),
+        });
+    }
+    p
+}
+
+#[test]
+fn mover_un_bloque() {
+    let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    let mut p = letters(&["a", "b", "c", "d", "e"]);
+    // b y d (separados) arriba del todo, en su orden.
+    p.move_block(&s(&["d", "b"]), 0);
+    assert_eq!(ids(&p), ["b", "d", "a", "c", "e"]);
+    // Al final (el destino se recorta al largo).
+    p.move_block(&s(&["b", "d"]), 99);
+    assert_eq!(ids(&p), ["a", "c", "e", "b", "d"]);
+    // En medio.
+    p.move_block(&s(&["b", "d"]), 1);
+    assert_eq!(ids(&p), ["a", "b", "d", "c", "e"]);
+}
+
+#[test]
+fn grupos_se_juntan_y_se_guardan() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut p = letters(&["a", "b", "c", "d"]);
+    p.addons[1].group = Some("Armas".into());
+    p.addons[3].group = Some("Armas".into());
+    p.join_group("Armas");
+    assert_eq!(ids(&p), ["a", "b", "d", "c"]);
+    assert_eq!(p.groups(), ["Armas"]);
+
+    let path = tmp.path().join("p.json");
+    p.save(&path).unwrap();
+    let text = fs::read_to_string(&path).unwrap();
+    assert_eq!(text.matches("\"group\"").count(), 2, "solo se guarda en los que tienen grupo");
+    assert_eq!(Profile::load(&path).unwrap(), p);
 }

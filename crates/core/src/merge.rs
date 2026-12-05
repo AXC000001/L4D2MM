@@ -2,7 +2,7 @@
 //! entra al pak final. No lee ni copia datos (eso lo hace [`MergePlan::builder`] + el escritor).
 //!
 //! Reglas (PLAN.md 3.3):
-//! - Se ignoran `addoninfo.txt` / `addonimage.*`.
+//! - Se ignoran `addoninfo.txt` / `addonimage.*` y los archivos que el usuario excluyó.
 //! - Misma ruta + mismo contenido (CRC32 y tamaño) = duplicado idéntico, sin conflicto.
 //! - Conflicto real: gana el addon con más prioridad (el primero de la lista),
 //!   salvo que el usuario haya elegido otro para esa ruta.
@@ -18,6 +18,21 @@ use crate::vpk::{VpkArchive, VpkBuilder, VpkError, normalize_path};
 pub struct Source<'a> {
     pub id: &'a str,
     pub archive: &'a VpkArchive,
+    /// Rutas normalizadas de este addon que se dejan fuera.
+    pub excluded: &'a BTreeSet<String>,
+}
+
+static NOTHING: BTreeSet<String> = BTreeSet::new();
+
+impl<'a> Source<'a> {
+    pub fn new(id: &'a str, archive: &'a VpkArchive) -> Self {
+        Self { id, archive, excluded: &NOTHING }
+    }
+
+    pub fn excluding(mut self, excluded: &'a BTreeSet<String>) -> Self {
+        self.excluded = excluded;
+        self
+    }
 }
 
 /// Un archivo de un addon que quiere ocupar una ruta.
@@ -92,6 +107,9 @@ pub fn plan(sources: &[Source], overrides: &BTreeMap<String, String>) -> Result<
                 continue;
             }
             let key = normalize_path(&e.path)?;
+            if s.excluded.contains(&key) {
+                continue;
+            }
             let list = by_path.entry(key).or_default();
             // Un mismo addon con la ruta repetida (distinto uso de mayúsculas): vale la primera.
             if list.last().is_some_and(|c| c.addon == ai) {
@@ -102,10 +120,8 @@ pub fn plan(sources: &[Source], overrides: &BTreeMap<String, String>) -> Result<
     }
 
     // Decisiones sobre piezas de modelo aplican a todo el modelo.
-    let group_overrides: HashMap<String, (&str, &str)> = overrides
-        .iter()
-        .filter_map(|(p, id)| model_group(p).map(|g| (g, (p.as_str(), id.as_str()))))
-        .collect();
+    let group_overrides: HashMap<String, (&str, &str)> =
+        overrides.iter().filter_map(|(p, id)| model_group(p).map(|g| (g, (p.as_str(), id.as_str())))).collect();
 
     let mut plan = MergePlan::default();
     let mut used_overrides: HashSet<&str> = HashSet::new();
@@ -153,15 +169,9 @@ pub fn plan(sources: &[Source], overrides: &BTreeMap<String, String>) -> Result<
         plan.files.insert(path, winner);
     }
 
-    plan.split_models = group_conflicted
-        .into_iter()
-        .filter(|g| group_winners.get(g).is_some_and(|w| w.len() > 1))
-        .collect();
-    plan.unused_overrides = overrides
-        .keys()
-        .filter(|k| !used_overrides.contains(k.as_str()))
-        .cloned()
-        .collect();
+    plan.split_models =
+        group_conflicted.into_iter().filter(|g| group_winners.get(g).is_some_and(|w| w.len() > 1)).collect();
+    plan.unused_overrides = overrides.keys().filter(|k| !used_overrides.contains(k.as_str())).cloned().collect();
     Ok(plan)
 }
 

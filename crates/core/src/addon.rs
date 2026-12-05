@@ -25,12 +25,7 @@ impl AddonInfo {
     pub fn parse(bytes: &[u8]) -> Self {
         let text = kv::decode_text(bytes);
         let pairs = kv::pairs(&text);
-        let field = |k: &str| {
-            kv::get(&pairs, k)
-                .map(str::trim)
-                .filter(|v| !v.is_empty())
-                .map(str::to_string)
-        };
+        let field = |k: &str| kv::get(&pairs, k).map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
         Self {
             title: field("addontitle"),
             author: field("addonauthor"),

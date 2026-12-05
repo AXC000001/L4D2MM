@@ -137,12 +137,7 @@ pub fn run(cmd: ManageCmd, profile_path: Option<PathBuf>, game_arg: Option<PathB
         ManageCmd::Apply => {
             let game = resolve_game(&mut profile, game_arg.as_deref())?;
             let r = apply::apply(&game, &profile)?;
-            println!(
-                "Empaquetados {} archivos ({}) en {}",
-                r.write.files,
-                human(r.write.bytes),
-                r.mods_dir.display()
-            );
+            println!("Empaquetados {} archivos ({}) en {}", r.write.files, human(r.write.bytes), r.mods_dir.display());
             println!(
                 "Duplicados idénticos omitidos: {}   Conflictos resueltos: {}",
                 r.plan.identical,
@@ -151,10 +146,7 @@ pub fn run(cmd: ManageCmd, profile_path: Option<PathBuf>, game_arg: Option<PathB
             if let Some(b) = &r.gameinfo.backup_created {
                 println!("Backup de gameinfo.txt: {}", b.display());
             }
-            println!(
-                "gameinfo.txt: {}",
-                if r.gameinfo.changed { "línea agregada" } else { "ya tenía la línea" }
-            );
+            println!("gameinfo.txt: {}", if r.gameinfo.changed { "línea agregada" } else { "ya tenía la línea" });
             warn_plan(&r.plan);
             warn_double(&r.double_loaded, &profile);
             println!("Listo. Abre el juego para usar los mods.");
@@ -162,10 +154,7 @@ pub fn run(cmd: ManageCmd, profile_path: Option<PathBuf>, game_arg: Option<PathB
         ManageCmd::Restore { delete_paks } => {
             let game = resolve_game(&mut profile, game_arg.as_deref())?;
             let r = apply::restore(&game, &profile.mods_folder, delete_paks)?;
-            println!(
-                "gameinfo.txt: {}",
-                if r.line_removed { "línea quitada" } else { "no tenía la línea" }
-            );
+            println!("gameinfo.txt: {}", if r.line_removed { "línea quitada" } else { "no tenía la línea" });
             for p in &r.deleted {
                 println!("borrado {}", p.display());
             }
@@ -192,9 +181,7 @@ fn resolve_game(profile: &mut Profile, arg: Option<&Path>) -> Result<GameInstall
 }
 
 fn find(profile: &Profile, key: &str) -> Result<usize> {
-    profile
-        .find(key)
-        .with_context(|| format!("no hay ningún addon {key:?} en el perfil (usa `ls`)"))
+    profile.find(key).with_context(|| format!("no hay ningún addon {key:?} en el perfil (usa `ls`)"))
 }
 
 fn set_enabled(profile: &mut Profile, keys: &[String], on: bool) -> Result<()> {
@@ -290,7 +277,9 @@ fn warn_double(ids: &[String], profile: &Profile) {
     if ids.is_empty() {
         return;
     }
-    println!("AVISO: estos addons siguen activos en el menú Complementos del juego y se cargarán dos veces en partidas locales:");
+    println!(
+        "AVISO: estos addons siguen activos en el menú Complementos del juego y se cargarán dos veces en partidas locales:"
+    );
     for id in ids {
         if let Some(i) = profile.find(id) {
             println!("  {} {}", id, profile.addons[i].display_name());
