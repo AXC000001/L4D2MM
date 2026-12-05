@@ -378,14 +378,36 @@ usa otra carpeta de perfiles y `L4D2MM_SCREENSHOT=<archivo.png>` guarda una capt
 - [x] Advertencia de archivos combinables → ya la da `merge.rs` en la pestaña Conflictos.
 
 Pendientes:
-- [ ] **(Tú)** Probar `L4D2MM.exe` en una PC limpia (sin Rust) y publicar el primer release `v0.1.0`.
+- [x] Primer release `v0.1.0` publicado en GitHub (2026-12-05).
 - [ ] Resto del catálogo de errores (3.7): espacio insuficiente antes de aplicar, reintentos si el antivirus
       bloquea, detectar un Aplicar cortado a la mitad, "desenvolver" addons con carpeta extra.
 
-### Fase 5 — Linux
-- [ ] Rutas de Steam en Linux (`~/.local/share/Steam`, Flatpak `~/.var/app/com.valvesoftware.Steam/...`).
-- [ ] Probar con L4D2 nativo de Linux.
-- [ ] Empaquetar (AppImage o binario).
+### Fase 5 — Linux y Steam Deck
+**Análisis 2026-12-05:** casi todo ya es multiplataforma (Rust + egui + rutas con `Path`). Ya funciona:
+- Detección: `steamlocate` 2.1 busca Steam nativo, Flatpak y Snap, y lee `libraryfolders.vdf`
+  (incluye la microSD del Deck).
+- Juego abierto: ya reconoce `hl2_linux` (nativo) y `left4dead2.exe` (si se fuerza Proton).
+- Abrir carpetas/enlaces con `xdg-open`; perfiles en `~/.config/l4d2mm/`; rutas de VPK en minúsculas y con `/`;
+  `addonlist.txt` con `\` o `/`; aviso de versión por HTTPS sin OpenSSL (rustls).
+- Compartir: el código solo lleva IDs del Workshop, así que sirve entre Windows y Linux.
+
+Qué falta:
+- [ ] 5a. **Compilar en Linux**: GitHub Actions con `ubuntu-22.04` (glibc vieja = corre en más distros),
+      `cargo test --workspace` + clippy en Linux y Windows. Detecta pruebas que dependan de `\` o de
+      mayúsculas/minúsculas.
+- [ ] 5b. **Ajustes de código**:
+  - Carpeta de mods siempre en minúsculas en Linux (el sistema distingue `Custom_Mods` de `custom_mods`).
+  - Ventana inicial que quepa en 1280×800 (Deck): hoy abre a 1320×840.
+  - "Abrir carpeta contenedora" que marque el archivo (D-Bus `FileManager1.ShowItems`; si no, abrir la carpeta).
+  - Diálogos de archivo de `rfd` por el portal XDG (sin depender de GTK).
+  - Script de release para Linux (equivalente a `tools/release.ps1`, quitando rutas de la PC).
+- [ ] 5c. **(Tú)** Probar en Linux o Steam Deck (Modo Escritorio): detectar, agregar, Aplicar, entrar a una
+      partida local, Restaurar. Confirmar que el L4D2 nativo carga `custom_mods` desde `gameinfo.txt`.
+- [ ] 5d. **Empaquetar**: `L4D2MM-linux-x86_64.tar.gz` (un binario) + AppImage (doble clic en el Deck).
+      El aviso de versión debe mandar al archivo del sistema correcto. Flatpak, quizá más adelante.
+
+Notas del Steam Deck: la app se usa en Modo Escritorio (no en Modo Juego); el teclado en pantalla sale con
+Steam+X. Arrastrar con la pantalla táctil funciona como ratón.
 
 ---
 

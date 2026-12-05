@@ -1,0 +1,59 @@
+# Compila L4D2MM.exe en los servidores de GitHub (no en tu PC).
+#
+# Cuándo corre:
+#   - Al subir una etiqueta que empiece con "v" (por ejemplo v0.1.0): compila, prueba y deja un
+#     Release en BORRADOR con el .exe. Lo revisas en la página de Releases y lo publicas tú.
+#   - A mano, desde la pestaña Actions → Release → "Run workflow": solo compila y deja el .exe
+#     para descargar en esa ejecución (no crea Release).
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write # para poder crear el Release
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Bajar el código
+        uses: actions/checkout@v4
+
+      - name: Rust al día
+        run: rustup update stable --no-self-update && rustup default stable
+
+      - name: Pruebas
+        run: cargo test --workspace --locked
+
+      - name: Compilar el .exe
+        shell: pwsh
+        run: ./tools/release.ps1
+
+      - name: Huella SHA-256
+        shell: pwsh
+        run: |
+          $h = (Get-FileHash target/release/L4D2MM.exe -Algorithm SHA256).Hash.ToLower()
+          "$h  L4D2MM.exe" | Out-File -Encoding ascii target/release/L4D2MM.exe.sha256
+          Write-Host "SHA-256: $h"
+
+      - name: Guardar el .exe en esta ejecución
+        uses: actions/upload-artifact@v4
+        with:
+          name: L4D2MM
+          path: |
+            target/release/L4D2MM.exe
+            target/release/L4D2MM.exe.sha256
+
+      - name: Crear el Release (borrador)
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" `
+            target/release/L4D2MM.exe target/release/L4D2MM.exe.sha256 `
+            --draft --title "L4D2MM ${{ github.ref_name }}" --generate-notes

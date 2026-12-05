@@ -68,7 +68,9 @@ cargo build --release -p l4d2mm-gui   # → target/release/L4D2MM.exe
 cargo test --workspace
 ```
 
-Para el `.exe` que se publica usa `tools/release.ps1`: quita del ejecutable las rutas de tu PC.
+El `.exe` de los Releases lo compila GitHub Actions (`.github/workflows/release.yml`) a partir de este código,
+al subir una etiqueta `vX.Y.Z`; junto al `.exe` va su huella SHA-256. Para compilarlo igual en tu PC usa
+`tools/release.ps1`: quita del ejecutable las rutas de tu PC.
 
 También hay una herramienta de consola, `l4d2mm` (`cargo run -p l4d2mm -- --help`), con los mismos pasos:
 `detect`, `add`, `ls`, `mv`, `conflicts`, `prefer`, `apply`, `restore`, y utilidades de VPK
