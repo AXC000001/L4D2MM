@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "l4d2mm-gui"
+name = "L4D2MM"
 path = "src/main.rs"
 
 [dependencies]
@@ -20,3 +20,6 @@ ureq = "3"
 
 [dev-dependencies]
 egui_kittest = "0.38.0"
+
+[build-dependencies]
+winresource = "0.1.34"

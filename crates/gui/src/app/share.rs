@@ -54,10 +54,10 @@ impl ImportShared {
             .default_width(560.0)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
-                ui.label("Pega aquí el código que te pasaron (empieza con MML4D2-1.) o abre el archivo .json:");
+                ui.label("Pega aquí el código que te pasaron (empieza con L4D2MM-1.) o abre el archivo .json:");
                 ui.add(
                     egui::TextEdit::multiline(&mut self.text)
-                        .hint_text("MML4D2-1.…")
+                        .hint_text("L4D2MM-1.…")
                         .desired_rows(3)
                         .desired_width(f32::INFINITY),
                 );

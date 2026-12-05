@@ -481,7 +481,14 @@ impl App {
     }
 
     fn notice(&mut self, kind: Kind, text: impl Into<String>) {
-        self.notices.push((kind, text.into()));
+        let text = text.into();
+        let level = match kind {
+            Kind::Info => "INFO",
+            Kind::Warn => "AVISO",
+            Kind::Error => "ERROR",
+        };
+        crate::log::write(level, &text);
+        self.notices.push((kind, text));
     }
 
     fn display_name(&self, id: &str) -> String {
@@ -821,7 +828,7 @@ impl App {
                     let Some(path) = rfd::FileDialog::new()
                         .set_title("Guardar perfil para compartir")
                         .add_filter("Perfil compartido", &["json"])
-                        .set_file_name(format!("{}.mml4d2.json", self.profile_name))
+                        .set_file_name(format!("{}.l4d2mm.json", self.profile_name))
                         .save_file()
                     else {
                         return;
@@ -1159,7 +1166,7 @@ impl eframe::App for App {
 impl App {
     fn top_bar(&mut self, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
         ui.horizontal(|ui| {
-            ui.heading("L4D2 Mod Merger");
+            ui.heading("L4D2MM");
             ui.separator();
             ui.label("Perfil:");
             egui::ComboBox::from_id_salt("profile").selected_text(&self.profile_name).width(180.0).show_ui(ui, |ui| {

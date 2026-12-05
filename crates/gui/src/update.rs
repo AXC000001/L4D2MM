@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 /// Repositorio en GitHub (dueño/nombre).
-pub const REPO: &str = "AXC000001/MML4D2";
+pub const REPO: &str = "AXC000001/L4D2MM";
 /// Versión de esta app.
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
 
@@ -21,7 +21,7 @@ pub fn check() -> Result<Option<NewVersion>, String> {
     let url = format!("https://api.github.com/repos/{REPO}/releases/latest");
     let resp = agent
         .get(&url)
-        .header("User-Agent", "MML4D2-update-check")
+        .header("User-Agent", "L4D2MM-update-check")
         .header("Accept", "application/vnd.github+json")
         .call();
     let mut resp = match resp {

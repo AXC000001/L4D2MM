@@ -3,3 +3,4 @@
 /Addons
 /salida
 *.vpk
+/tools/*/target

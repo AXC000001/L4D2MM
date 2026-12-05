@@ -1,4 +1,4 @@
-# L4D2 Mod Merger (Rust) — Planos y plan de trabajo
+# L4D2MM — L4D2 Mod Merger (Rust) — Planos y plan de trabajo
 
 > App de escritorio en Rust (Windows 11 primero, Linux después) que toma addons `.vpk` de Left 4 Dead 2,
 > los extrae, los fusiona resolviendo conflictos y genera `pak01_dir.vpk` + `pak01_000.vpk…` en una
@@ -361,12 +361,26 @@ usa otra carpeta de perfiles y `L4D2MM_SCREENSHOT=<archivo.png>` guarda una capt
 - [x] "Addons del juego" se puede mover y cambiar de tamaño, y abre más grande.
 - [x] Iconos que salían como emoji de color (✔ ✖ ➕ ▶ ⏫ ⏬) cambiados por símbolos que toman el color del texto.
 
-Pendientes originales:
-- [ ] Todo el catálogo de errores (3.7).
-- [ ] Aviso de addons duplicados en `addonlist.txt`.
-- [ ] Advertencia de archivos combinables.
-- [ ] Log en archivo + botón "Abrir log".
-- [ ] Ejecutable único para Windows (`cargo build --release`) y prueba en un PC limpio.
+**Hecho 2026-12-04 (vista previa, compartir, aviso de versión):**
+- [x] Clic en un archivo de Detalles: vista previa de VTF (DXT1/3/5 y sin comprimir), imágenes y texto.
+- [x] Compartir el perfil como código `L4D2MM-1.…` o archivo `.l4d2mm.json` (solo addons del Workshop, sin
+      rutas) e importar el de un amigo (✓/× por addon, botón Suscribirse).
+- [x] Aviso opcional de versión nueva (releases de GitHub). Tamaños de interfaz Chico 80 / Normal 90 / Grande 100 %.
+
+**Hecho 2026-12-04 (nombre e icono, cierre de la fase):**
+- [x] El proyecto se llama **L4D2MM** (repo `AXC000001/L4D2MM`). Los códigos viejos `MML4D2-1.` se siguen aceptando.
+- [x] Icono propio (letras dibujadas con polígonos, `tools/icongen`) en la ventana y dentro del `.exe` (`build.rs`).
+- [x] Registro `%APPDATA%\l4d2mm\l4d2mm.log`: todos los avisos y los cierres inesperados; botón "Abrir registro"
+      en Configuración. Rota a `.log.old` pasando de 1 MB.
+- [x] `L4D2MM.exe` único: release con LTO y runtime de C estático (`.cargo/config.toml`), no pide instalar nada.
+- [x] `README.md` para GitHub.
+- [x] Aviso de addons duplicados en `addonlist.txt` → es el aviso de doble carga (Fase 3).
+- [x] Advertencia de archivos combinables → ya la da `merge.rs` en la pestaña Conflictos.
+
+Pendientes:
+- [ ] **(Tú)** Probar `L4D2MM.exe` en una PC limpia (sin Rust) y publicar el primer release `v0.1.0`.
+- [ ] Resto del catálogo de errores (3.7): espacio insuficiente antes de aplicar, reintentos si el antivirus
+      bloquea, detectar un Aplicar cortado a la mitad, "desenvolver" addons con carpeta extra.
 
 ### Fase 5 — Linux
 - [ ] Rutas de Steam en Linux (`~/.local/share/Steam`, Flatpak `~/.var/app/com.valvesoftware.Steam/...`).

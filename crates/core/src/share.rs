@@ -1,5 +1,5 @@
 //! Compartir un perfil con otra persona: solo addons del Steam Workshop (los demás no se
-//! pueden volver a descargar). Se comparte como **código** (`MML4D2-1.` + JSON comprimido en
+//! pueden volver a descargar). Se comparte como **código** (`L4D2MM-1.` + JSON comprimido en
 //! base64) o como **archivo** `.json`.
 //!
 //! Lo que viaja: el orden, activado/desactivado, grupo, título, archivos excluidos y
@@ -14,7 +14,9 @@ use crate::error::{Error, Result};
 use crate::profile::Profile;
 use crate::steam::GameInstall;
 
-const CODE_PREFIX: &str = "MML4D2-1.";
+const CODE_PREFIX: &str = "L4D2MM-1.";
+/// Prefijo de cuando la app se llamaba MML4D2 (se sigue aceptando).
+const OLD_PREFIX: &str = "MML4D2-1.";
 const SHARE_VERSION: u32 = 1;
 
 fn yes() -> bool {
@@ -104,17 +106,17 @@ impl SharedProfile {
     pub fn parse(text: &str) -> Result<Self> {
         let bad = |why: &str| Error::Other(format!("el código no es válido ({why})"));
         let t: String = text.chars().filter(|c| !c.is_whitespace()).collect();
-        let shared: Self = if let Some(body) = t.strip_prefix(CODE_PREFIX) {
+        let shared: Self = if let Some(body) = t.strip_prefix(CODE_PREFIX).or_else(|| t.strip_prefix(OLD_PREFIX)) {
             let packed = b64_decode(body).ok_or_else(|| bad("está cortado o mal copiado"))?;
             let json = miniz_oxide::inflate::decompress_to_vec_with_limit(&packed, 8 * 1024 * 1024)
                 .map_err(|_| bad("está cortado o mal copiado"))?;
             serde_json::from_slice(&json).map_err(|_| bad("no es un perfil"))?
         } else if t.starts_with('{') {
             serde_json::from_str(text.trim()).map_err(|_| bad("no es un perfil"))?
-        } else if t.starts_with("MML4D2-") {
+        } else if t.starts_with("L4D2MM-") || t.starts_with("MML4D2-") {
             return Err(bad("es de una versión más nueva de la app"));
         } else {
-            return Err(bad("debe empezar con MML4D2-1."));
+            return Err(bad("debe empezar con L4D2MM-1."));
         };
         if shared.version > SHARE_VERSION {
             return Err(bad("es de una versión más nueva de la app"));
@@ -265,13 +267,16 @@ mod tests {
         let messy = format!("  {}\n{}  ", &code[..20], &code[20..]);
         assert_eq!(SharedProfile::parse(&messy).unwrap(), s);
         assert_eq!(SharedProfile::parse(&s.to_json()).unwrap(), s);
+        // Los códigos con el nombre viejo siguen valiendo.
+        let old = code.replacen(CODE_PREFIX, OLD_PREFIX, 1);
+        assert_eq!(SharedProfile::parse(&old).unwrap(), s);
     }
 
     #[test]
     fn codigos_malos_dan_error() {
         assert!(SharedProfile::parse("hola").is_err());
-        assert!(SharedProfile::parse("MML4D2-1.xyz").is_err());
-        assert!(SharedProfile::parse("MML4D2-9.abc").is_err());
+        assert!(SharedProfile::parse("L4D2MM-1.xyz").is_err());
+        assert!(SharedProfile::parse("L4D2MM-9.abc").is_err());
         assert!(SharedProfile::parse(r#"{"v":1,"a":[{"w":"../x"}]}"#).is_err());
     }
 }

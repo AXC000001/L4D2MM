@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/core", "crates/cli", "crates/gui"]
+# Herramienta para volver a dibujar el icono: cargo run --manifest-path tools/icongen/Cargo.toml -- crates/gui/assets
+exclude = ["tools/icongen"]
 
 [workspace.package]
 version = "0.1.0"
@@ -19,3 +21,10 @@ crc32fast = "1"
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 tempfile = "3"
+
+# El .exe que se publica: más chico y rápido (tarda más en compilar).
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+panic = "unwind"

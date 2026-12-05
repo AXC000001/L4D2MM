@@ -1,0 +1,3 @@
+# Meter el runtime de C dentro del .exe: así abre en una PC sin el "Visual C++ Redistributable".
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

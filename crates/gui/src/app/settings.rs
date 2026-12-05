@@ -124,14 +124,24 @@ impl App {
             });
 
             ui.add_space(theme::GAP);
-            theme::card(ui, "Perfiles", |ui| {
+            theme::card(ui, "Perfiles y registro", |ui| {
                 let path = Profile::path_for(&self.profile_name);
                 ui.add(egui::Label::new(RichText::new(path.display().to_string()).monospace()).wrap());
-                if let Some(dir) = path.parent()
-                    && ui.button("📂 Abrir carpeta").clicked()
-                {
-                    actions.push(Action::OpenDir(dir.to_path_buf()));
-                }
+                ui.horizontal_wrapped(|ui| {
+                    if let Some(dir) = path.parent()
+                        && ui.button("📂 Abrir carpeta").clicked()
+                    {
+                        actions.push(Action::OpenDir(dir.to_path_buf()));
+                    }
+                    let log = crate::log::path();
+                    if ui
+                        .add_enabled(log.is_file(), egui::Button::new("📄 Abrir registro (log)"))
+                        .on_hover_text("Lo que pasó en la app, con fecha y hora. Útil para reportar un problema.")
+                        .clicked()
+                    {
+                        actions.push(Action::OpenDir(log));
+                    }
+                });
                 theme::help(ui, "Los cambios se guardan solos al momento.");
             });
 
