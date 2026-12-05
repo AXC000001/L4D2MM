@@ -260,7 +260,7 @@ impl App {
     }
 
     /// Addons con los que choca `id`: otro → (archivos que le gana, archivos que pierde).
-    fn rivals(&self, id: &str) -> BTreeMap<String, (usize, usize)> {
+    pub(super) fn rivals(&self, id: &str) -> BTreeMap<String, (usize, usize)> {
         let mut out: BTreeMap<String, (usize, usize)> = BTreeMap::new();
         for g in self.analysis.iter().flat_map(|a| &a.groups) {
             let n = g.files.len();

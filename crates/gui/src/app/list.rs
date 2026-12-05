@@ -502,6 +502,14 @@ impl App {
             egui::Sense::click()
         };
         let selected = !floating && self.is_selected(&r.id);
+        // Choques con el addon seleccionado (si hay uno solo y está activo):
+        // (archivos que el seleccionado le gana a esta fila, archivos que esta fila le gana a él).
+        let rival = self
+            .selected
+            .as_deref()
+            .filter(|s| !floating && r.enabled && self.picked.len() <= 1 && *s != r.id)
+            .filter(|s| self.pos(s).is_some_and(|j| self.profile.addons[j].enabled))
+            .and_then(|s| self.rivals(s).get(&r.id).copied());
 
         let scope = ui.scope_builder(egui::UiBuilder::new().sense(sense), |ui| {
             let hovered = !floating && ui.response().hovered();
@@ -529,7 +537,15 @@ impl App {
                             if ui.add_enabled(i > 0, theme::icon("▲")).on_hover_text("Subir").clicked() {
                                 actions.push(Action::Move(i, i - 1));
                             }
-                            if r.enabled
+                            if let Some((beaten, beats)) = rival {
+                                // Verde: el seleccionado le gana · rojo: le gana al seleccionado.
+                                if beats > 0 {
+                                    ui.add(rival_chip(format!("Le gana al seleccionado ({beats})"), theme::ERROR));
+                                }
+                                if beaten > 0 {
+                                    ui.add(rival_chip(format!("El seleccionado le gana ({beaten})"), theme::OK));
+                                }
+                            } else if r.enabled
                                 && let Some(c) = self.analysis.as_ref().and_then(|a| a.per_addon.get(&r.id))
                             {
                                 let color = if c.loses > 0 { theme::WARN } else { ui.visuals().weak_text_color() };
@@ -590,6 +606,14 @@ impl App {
                 .inner
         });
         let resp = scope.response;
+        if let Some((beaten, beats)) = rival {
+            let color = match (beaten > 0, beats > 0) {
+                (true, false) => theme::OK,
+                (false, true) => theme::ERROR,
+                _ => theme::WARN,
+            };
+            ui.painter().rect_stroke(resp.rect, theme::RADIUS, egui::Stroke::new(2.0, color), egui::StrokeKind::Inside);
+        }
         let mut drag_start_y = scope.inner;
         if !floating {
             if resp.drag_started() && drag_start_y.is_none() {
@@ -733,6 +757,11 @@ impl App {
             ui.close();
         }
     }
+}
+
+/// Etiqueta de choque con el addon seleccionado.
+fn rival_chip(text: String, color: Color32) -> egui::Label {
+    egui::Label::new(RichText::new(text).small().strong().color(color)).selectable(false)
 }
 
 fn sorted(v: &[usize]) -> Vec<usize> {

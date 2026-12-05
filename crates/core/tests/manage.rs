@@ -337,6 +337,16 @@ fn desactivar_en_addonlist_con_backup() {
     // Segunda vez: nada que cambiar, no toca el backup.
     let r = addonlist::disable(&game, &["111.vpk".into()]).unwrap();
     assert!(r.changed.is_empty() && r.backup_created.is_none());
+    assert_eq!(addonlist::disabled_by_us(&game), ["workshop\\111.vpk"]);
+
+    // Restaurar vanilla deja el menú Complementos como estaba y olvida la nota.
+    let r = apply::restore(&game, "custom_mods", false).unwrap();
+    assert_eq!(r.reenabled, ["workshop\\111.vpk"]);
+    assert!(r.addonlist_error.is_none());
+    assert_eq!(fs::read_to_string(game.addonlist_path()).unwrap(), list);
+    assert!(addonlist::disabled_by_us(&game).is_empty());
+    // Otra vez: no hay nada que reactivar.
+    assert!(apply::restore(&game, "custom_mods", false).unwrap().reenabled.is_empty());
 }
 
 #[test]

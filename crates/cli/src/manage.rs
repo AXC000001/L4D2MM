@@ -158,6 +158,12 @@ pub fn run(cmd: ManageCmd, profile_path: Option<PathBuf>, game_arg: Option<PathB
             for p in &r.deleted {
                 println!("borrado {}", p.display());
             }
+            if !r.reenabled.is_empty() {
+                println!("menú Complementos: se volvieron a activar {} addons", r.reenabled.len());
+            }
+            if let Some(e) = &r.addonlist_error {
+                println!("aviso: no se pudo reactivar el menú Complementos: {e}");
+            }
             println!("El juego quedó sin los mods de l4d2mm.");
         }
     }

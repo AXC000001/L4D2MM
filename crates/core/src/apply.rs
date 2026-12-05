@@ -189,6 +189,10 @@ pub fn export(
 pub struct RestoreReport {
     pub line_removed: bool,
     pub deleted: Vec<PathBuf>,
+    /// Addons que se volvieron a activar en el menú Complementos (los había apagado l4d2mm).
+    pub reenabled: Vec<String>,
+    /// Si no se pudo tocar addonlist.txt (el resto sí se restauró).
+    pub addonlist_error: Option<String>,
 }
 
 /// Quita nuestra línea de `gameinfo.txt` y, si se pide, borra el pak01 generado.
@@ -205,6 +209,11 @@ pub fn restore(game: &GameInstall, folder: &str, delete_paks: bool) -> Result<Re
         let _ = fs::remove_file(dir.join(MARKER_NAME));
         // Borrar la carpeta solo si quedó vacía.
         let _ = fs::remove_dir(&dir);
+    }
+    // El menú Complementos vuelve a como estaba antes de "Desactivarlos en el juego".
+    match crate::addonlist::reenable(game) {
+        Ok(v) => report.reenabled = v,
+        Err(e) => report.addonlist_error = Some(e.to_string()),
     }
     Ok(report)
 }

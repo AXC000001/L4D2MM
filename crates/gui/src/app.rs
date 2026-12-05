@@ -632,7 +632,16 @@ impl App {
                 } else {
                     t.push_str(&format!(" y se borraron {} archivos del pak01.", r.deleted.len()));
                 }
+                if !r.reenabled.is_empty() {
+                    t.push_str(&format!(
+                        " Se volvieron a activar {} addons en el menú Complementos, como los tenías.",
+                        r.reenabled.len()
+                    ));
+                }
                 self.notice(Kind::Info, t);
+                if let Some(e) = r.addonlist_error {
+                    self.notice(Kind::Error, format!("No se pudo reactivar el menú Complementos: {e}"));
+                }
             }
             JobResult::Restored(Err(e)) => self.notice(Kind::Error, format!("No se restauró: {e}")),
             JobResult::Exported(Ok(r), dest) => self.notice(
@@ -1298,7 +1307,7 @@ impl App {
                         .add_enabled(!busy && !running, egui::Button::new("Desactivarlos en el juego"))
                         .on_hover_text(
                             "Los apaga en addonlist.txt (el menú Complementos) para que solo se carguen desde el pak01. \
-                             Se guarda una copia de seguridad la primera vez.",
+                             Se guarda una copia de seguridad la primera vez, y al Restaurar vanilla se vuelven a activar.",
                         )
                         .on_disabled_hover_text("Cierra Left 4 Dead 2 primero")
                         .clicked()
@@ -1474,6 +1483,12 @@ impl App {
             Dialog::Restore { delete_paks } => {
                 window("Restaurar vanilla").show(ctx, |ui| {
                     ui.label("Se quita la línea de l4d2mm de gameinfo.txt: el juego deja de cargar el pak01.");
+                    let back = self.installed_game().map_or(0, |g| l4d2mm_core::addonlist::disabled_by_us(&g).len());
+                    if back > 0 {
+                        ui.label(format!(
+                            "También se vuelven a activar en el menú Complementos los {back} addons que apagó l4d2mm."
+                        ));
+                    }
                     ui.checkbox(delete_paks, "Borrar también el pak01 generado");
                     ui.horizontal(|ui| {
                         if ui.button("Restaurar").clicked() {
@@ -1686,6 +1701,37 @@ mod tests {
         app.run(Action::Undo, &ctx);
         assert!(app.profile.addons[0].excluded.is_empty());
         assert_eq!(app.profile.fingerprint(), before);
+    }
+
+    #[test]
+    fn seleccionar_resalta_contra_quien_choca() {
+        let mut app = test_app(&["a", "b", "c"]);
+        let file = |p: &str, w: &str| work::ConflictFile {
+            path: p.into(),
+            addons: vec!["a".into(), "b".into()],
+            winner: w.into(),
+            by_override: false,
+        };
+        // "a" le gana 2 archivos a "b"; "b" le gana 1 a "a" (por decisión); "c" no choca.
+        app.analysis = Some(work::Analysis {
+            groups: vec![
+                work::ConflictGroup {
+                    winner: "a".into(),
+                    losers: vec!["b".into()],
+                    files: vec![file("x.vmt", "a"), file("y.vmt", "a")],
+                },
+                work::ConflictGroup { winner: "b".into(), losers: vec!["a".into()], files: vec![file("z.vmt", "b")] },
+            ],
+            ..Default::default()
+        });
+        let mut h = harness(app);
+        h.run_steps(2);
+        assert!(h.query_by_label("El seleccionado le gana (2)").is_none(), "sin selección no hay resaltado");
+        let ctx = h.ctx.clone();
+        h.state_mut().run(Action::Select(Some("a".into())), &ctx);
+        h.run_steps(2);
+        assert!(h.query_by_label("El seleccionado le gana (2)").is_some());
+        assert!(h.query_by_label("Le gana al seleccionado (1)").is_some());
     }
 
     #[test]
