@@ -379,6 +379,7 @@ usa otra carpeta de perfiles y `L4D2MM_SCREENSHOT=<archivo.png>` guarda una capt
 
 Pendientes:
 - [x] Primer release `v0.1.0` publicado en GitHub (2026-12-05).
+- [x] `v0.2.0` (2026-12-05): primera versión con AppImage para Linux y Steam Deck.
 - [ ] Resto del catálogo de errores (3.7): espacio insuficiente antes de aplicar, reintentos si el antivirus
       bloquea, detectar un Aplicar cortado a la mitad, "desenvolver" addons con carpeta extra.
 
