@@ -1,0 +1,21 @@
+name: 💡 Proponer una idea / Feature request
+description: Algo nuevo que te gustaría que hiciera la app. / Something new you'd like the app to do.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: ¿Qué problema tienes? / What problem do you have?
+      description: Por ejemplo, «siempre tengo que hacer X a mano y es lento».
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: ¿Qué propones? / What do you suggest?
+    validations:
+      required: true
+  - type: textarea
+    id: alternativas
+    attributes:
+      label: ¿Otras opciones que pensaste? / Alternatives considered

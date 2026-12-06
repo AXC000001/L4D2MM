@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 🔒 Problema de seguridad / Security issue
+    url: https://github.com/AXC000001/L4D2MM/security/advisories/new
+    about: Repórtalo en privado, no en un issue público. / Report it privately, not in a public issue.
