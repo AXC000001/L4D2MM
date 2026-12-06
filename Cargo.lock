@@ -2025,6 +2025,7 @@ dependencies = [
  "serde_json",
  "sys-locale",
  "ureq",
+ "winit",
  "winresource",
 ]
 

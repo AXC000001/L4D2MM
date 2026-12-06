@@ -391,20 +391,25 @@ Pendientes:
   `addonlist.txt` con `\` o `/`; aviso de versión por HTTPS sin OpenSSL (rustls).
 - Compartir: el código solo lleva IDs del Workshop, así que sirve entre Windows y Linux.
 
-Qué falta:
-- [ ] 5a. **Compilar en Linux**: GitHub Actions con `ubuntu-22.04` (glibc vieja = corre en más distros),
-      `cargo test --workspace` + clippy en Linux y Windows. Detecta pruebas que dependan de `\` o de
-      mayúsculas/minúsculas.
-- [ ] 5b. **Ajustes de código**:
-  - Carpeta de mods siempre en minúsculas en Linux (el sistema distingue `Custom_Mods` de `custom_mods`).
-  - Ventana inicial que quepa en 1280×800 (Deck): hoy abre a 1320×840.
-  - "Abrir carpeta contenedora" que marque el archivo (D-Bus `FileManager1.ShowItems`; si no, abrir la carpeta).
-  - Diálogos de archivo de `rfd` por el portal XDG (sin depender de GTK).
-  - Script de release para Linux (equivalente a `tools/release.ps1`, quitando rutas de la PC).
+Qué falta (2026-12-05: hechos 5a, 5b y 5d en el código; falta que GitHub Actions lo confirme y probarlo):
+- [x] 5a. **Compilar en Linux**: GitHub Actions compila y prueba dentro de Debian 11 (`rust:1-bullseye`,
+      glibc 2.31 → corre en Ubuntu 20.04+, Debian 11+, SteamOS, Fedora, Arch…). `cargo test --workspace`
+      en Linux y Windows; el paso «Glibc que pide» muestra la versión mínima que exige el programa.
+- [x] 5b. **Ajustes de código**:
+  - Carpeta de mods en minúsculas en Linux al escribirla en Configuración (`Custom_Mods` ≠ `custom_mods`).
+  - Ventana inicial de 1260×760 en Linux (cabe en el Deck); en Windows sigue en 1320×840.
+  - "Abrir carpeta contenedora" marca el archivo por D-Bus (`FileManager1.ShowItems` vía `dbus-send`);
+    si nadie responde, abre la carpeta con `xdg-open`.
+  - Ventana por X11 (XWayland en sesiones Wayland): con Wayland directo winit 0.30 no recibe archivos
+    arrastrados ni el escritorio halla el icono. `L4D2MM_WAYLAND=1` fuerza Wayland (por si se ve borrosa).
+  - Diálogos de archivo: `rfd` 0.18 ya usa el portal XDG por defecto (sin GTK).
+  - `tools/release.sh`: compila sin rutas de la PC y arma AppImage + tar.gz en `target/dist/`.
 - [ ] 5c. **(Tú)** Probar en Linux o Steam Deck (Modo Escritorio): detectar, agregar, Aplicar, entrar a una
       partida local, Restaurar. Confirmar que el L4D2 nativo carga `custom_mods` desde `gameinfo.txt`.
-- [ ] 5d. **Empaquetar**: `L4D2MM-linux-x86_64.tar.gz` (un binario) + AppImage (doble clic en el Deck).
-      El aviso de versión debe mandar al archivo del sistema correcto. Flatpak, quizá más adelante.
+- [x] 5d. **Empaquetar**: `L4D2MM-x86_64.AppImage` + `L4D2MM-linux-x86_64.tar.gz` con sus `.sha256`, en el
+      mismo Release que el `.exe` (trabajo `release` del workflow). El AppImage no lleva librerías dentro:
+      usa las del sistema (X11/Wayland, OpenGL), así funciona con cualquier tarjeta de video. El aviso de
+      versión abre la página del Release, donde cada quien baja el suyo. Flatpak, quizá más adelante.
 
 Notas del Steam Deck: la app se usa en Modo Escritorio (no en Modo Juego); el teclado en pantalla sale con
 Steam+X. Arrastrar con la pantalla táctil funciona como ratón.

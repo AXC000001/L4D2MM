@@ -1,9 +1,9 @@
-# Compila L4D2MM.exe en los servidores de GitHub (no en tu PC).
+# Compila L4D2MM para Windows (L4D2MM.exe) y Linux (AppImage) en los servidores de GitHub (no en tu PC).
 #
 # Cuándo corre:
-#   - Al subir una etiqueta que empiece con "v" (por ejemplo v0.1.0): compila, prueba y deja un
-#     Release en BORRADOR con el .exe. Lo revisas en la página de Releases y lo publicas tú.
-#   - A mano, desde la pestaña Actions → Release → "Run workflow": solo compila y deja el .exe
+#   - Al subir una etiqueta que empiece con "v" (por ejemplo v0.2.0): compila, prueba y deja un
+#     Release en BORRADOR con el .exe y el AppImage. Lo revisas en la página de Releases y lo publicas tú.
+#   - A mano, desde la pestaña Actions → Release → "Run workflow": solo compila y deja los archivos
 #     para descargar en esa ejecución (no crea Release).
 
 name: Release
@@ -43,17 +43,56 @@ jobs:
       - name: Guardar el .exe en esta ejecución
         uses: actions/upload-artifact@v4
         with:
-          name: L4D2MM
+          name: L4D2MM-windows
           path: |
             target/release/L4D2MM.exe
             target/release/L4D2MM.exe.sha256
 
+  linux:
+    runs-on: ubuntu-latest
+    # Debian 11 trae glibc 2.31: lo que se compila ahí corre en esa versión y en todas las más nuevas
+    # (Ubuntu 20.04+, Debian 11+, Fedora, Arch, Mint, SteamOS del Steam Deck…).
+    container: rust:1-bullseye
+    steps:
+      - name: Bajar el código
+        uses: actions/checkout@v4
+
+      - name: Rust al día
+        run: rustup update stable --no-self-update && rustup default stable
+
+      - name: Herramientas
+        run: apt-get update && apt-get install -y --no-install-recommends file
+
+      - name: Pruebas
+        run: cargo test --workspace --locked
+
+      - name: Compilar el AppImage
+        run: bash tools/release.sh
+
+      - name: Glibc que pide
+        run: objdump -T target/release/L4D2MM | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+
+      - name: Guardar el AppImage en esta ejecución
+        uses: actions/upload-artifact@v4
+        with:
+          name: L4D2MM-linux
+          path: target/dist/*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Juntar los archivos
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
       - name: Crear el Release (borrador)
-        if: startsWith(github.ref, 'refs/tags/')
-        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ github.ref_name }}" `
-            target/release/L4D2MM.exe target/release/L4D2MM.exe.sha256 `
+          ls -l dist
+          gh release create "${{ github.ref_name }}" dist/* --repo "${{ github.repository }}" \
             --draft --title "L4D2MM ${{ github.ref_name }}" --generate-notes

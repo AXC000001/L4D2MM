@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=L4D2MM
+GenericName=L4D2 Mod Merger
+Comment=Merge Left 4 Dead 2 addons into a single pak01
+Comment[es]=Combina addons de Left 4 Dead 2 en un solo pak01
+Exec=L4D2MM
+Icon=l4d2mm
+Terminal=false
+Categories=Game;Utility;
+Keywords=l4d2;left4dead;vpk;addons;mods;
+StartupWMClass=l4d2mm

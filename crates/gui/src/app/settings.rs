@@ -47,6 +47,10 @@ impl App {
                         }
                     }
                     if ui.add(egui::TextEdit::singleline(&mut folder).desired_width(ui.available_width())).changed() {
+                        // En Linux `Custom_Mods` y `custom_mods` son carpetas distintas y el juego busca en minúsculas.
+                        if cfg!(not(windows)) {
+                            folder = folder.to_lowercase();
+                        }
                         self.profile.mods_folder = folder;
                     }
                 });

@@ -35,6 +35,21 @@ textura o sonido), no siempre gana el que tú quieres. L4D2MM:
 > Windows puede mostrar «Windows protegió su PC» porque el programa no está firmado.
 > Pulsa *Más información → Ejecutar de todas formas*. El código está aquí para quien quiera revisarlo.
 
+### En Linux y Steam Deck
+
+1. Descarga `L4D2MM-x86_64.AppImage` de [Releases](https://github.com/AXC000001/L4D2MM/releases/latest).
+2. Dale permiso de ejecución: clic derecho → *Propiedades* → *Permisos* → «Es ejecutable»
+   (o en una terminal: `chmod +x L4D2MM-x86_64.AppImage`).
+3. Doble clic para abrirlo. En el Steam Deck úsalo en el **Modo Escritorio**.
+
+Funciona en cualquier distro de 64 bits desde 2020 (Ubuntu 20.04, Debian 11, Fedora, Arch, Mint, SteamOS…),
+con el L4D2 nativo de Linux. Si no abre con doble clic, en una terminal prueba
+`./L4D2MM-x86_64.AppImage --appimage-extract-and-run`. También hay un `.tar.gz` con el programa suelto.
+
+En escritorios con Wayland la ventana abre por XWayland para que funcione arrastrar addons y salga el
+icono. Si con escala de pantalla de 125 % o 150 % se ve borrosa, ábrela con `L4D2MM_WAYLAND=1` (así no
+se puede arrastrar, usa los botones Agregar).
+
 ## Antes de usarlo, ten en cuenta
 
 - **VAC:** L4D2MM no toca el juego mientras corre (ni su memoria ni su código); solo arma archivos de
@@ -50,7 +65,7 @@ textura o sonido), no siempre gana el que tú quieres. L4D2MM:
 
 | Qué | Dónde |
 |---|---|
-| Perfiles, ajustes y registro (`l4d2mm.log`) | `%APPDATA%\l4d2mm\` |
+| Perfiles, ajustes y registro (`l4d2mm.log`) | Windows: `%APPDATA%\l4d2mm\` · Linux: `~/.config/l4d2mm/` |
 | El pak01 generado | `Left 4 Dead 2\custom_mods\` (o el nombre que elijas) |
 | Copia de seguridad de `gameinfo.txt` | `left4dead2\gameinfo.txt.l4d2mm.bak` |
 
@@ -70,7 +85,8 @@ cargo test --workspace
 
 El `.exe` de los Releases lo compila GitHub Actions (`.github/workflows/release.yml`) a partir de este código,
 al subir una etiqueta `vX.Y.Z`; junto al `.exe` va su huella SHA-256. Para compilarlo igual en tu PC usa
-`tools/release.ps1`: quita del ejecutable las rutas de tu PC.
+`tools/release.ps1`: quita del ejecutable las rutas de tu PC. En Linux, `bash tools/release.sh` hace lo
+mismo y además arma el AppImage (en `target/dist/`).
 
 También hay una herramienta de consola, `l4d2mm` (`cargo run -p l4d2mm -- --help`), con los mismos pasos:
 `detect`, `add`, `ls`, `mv`, `conflicts`, `prefer`, `apply`, `restore`, y utilidades de VPK
